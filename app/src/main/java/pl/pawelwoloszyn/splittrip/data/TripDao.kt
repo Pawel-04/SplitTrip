@@ -51,6 +51,20 @@ abstract class TripDao {
         insertPayments(rows.payments)
     }
 
+    /** Upsert wydatku nie kasuje wiersza, więc kaskada nie rusza udziałów; wymieniamy je sami. */
+    @Upsert
+    abstract suspend fun upsertExpense(expense: ExpenseEntity)
+
+    @Query("DELETE FROM shares WHERE expenseId = :expenseId")
+    abstract suspend fun deleteShares(expenseId: String)
+
+    @Transaction
+    open suspend fun saveExpenseRows(expense: ExpenseEntity, shares: List<ShareEntity>) {
+        upsertExpense(expense)
+        deleteShares(expense.id)
+        insertShares(shares)
+    }
+
     // ---------- odczyt ----------
 
     @Query("SELECT * FROM trips WHERE id = :tripId")
@@ -73,6 +87,12 @@ abstract class TripDao {
 
     @Query("SELECT * FROM payments WHERE tripId = :tripId ORDER BY position")
     abstract suspend fun findPayments(tripId: String): List<PaymentEntity>
+
+    @Query("SELECT position FROM expenses WHERE id = :expenseId")
+    abstract suspend fun findExpensePosition(expenseId: String): Int?
+
+    @Query("SELECT COUNT(*) FROM expenses WHERE tripId = :tripId")
+    abstract suspend fun countExpenses(tripId: String): Int
 
     /** Wszystkie wiersze wyjazdu albo null, gdy takiego wyjazdu nie ma. */
     @Transaction

@@ -74,4 +74,27 @@ class Trip(
     fun isClosed(): Boolean = status == TripStatus.CLOSED
 
     private fun hasParticipant(id: String): Boolean = _participants.any { it.id == id }
+
+    companion object {
+        /** Odtwarza zapisany wyjazd (np. z bazy) bez losowania nowych id i kodu. */
+        fun restore(
+            id: String,
+            name: String,
+            currency: String,
+            startDate: LocalDate,
+            inviteCode: String,
+            status: TripStatus,
+            participants: List<Participant>,
+            expenses: List<Expense>,
+            payments: List<Payment>
+        ): Trip {
+            val trip = Trip(id, name, currency, startDate)
+            trip.inviteCode = inviteCode
+            trip.status = status
+            trip._participants.addAll(participants)
+            trip._expenses.addAll(expenses)
+            trip._payments.addAll(payments)
+            return trip
+        }
+    }
 }

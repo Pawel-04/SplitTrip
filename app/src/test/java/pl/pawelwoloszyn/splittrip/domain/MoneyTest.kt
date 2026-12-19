@@ -1,9 +1,7 @@
-package pl.pawelwoloszyn.splittrip
+package pl.pawelwoloszyn.splittrip.domain
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import pl.pawelwoloszyn.splittrip.domain.formatMoney
-import pl.pawelwoloszyn.splittrip.domain.splitEqually
 
 class MoneyTest {
 

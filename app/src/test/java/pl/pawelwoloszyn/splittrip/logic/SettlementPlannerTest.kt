@@ -1,0 +1,80 @@
+package pl.pawelwoloszyn.splittrip.logic
+
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Test
+import pl.pawelwoloszyn.splittrip.domain.Expense
+import pl.pawelwoloszyn.splittrip.domain.Participant
+import pl.pawelwoloszyn.splittrip.domain.Payment
+import pl.pawelwoloszyn.splittrip.domain.Trip
+
+class SettlementPlannerTest {
+
+    private val planner = SettlementPlanner()
+    private val day = LocalDate.of(2026, 7, 1)
+    private lateinit var trip: Trip
+    private lateinit var a: Participant
+    private lateinit var b: Participant
+    private lateinit var c: Participant
+
+    @Before
+    fun setUp() {
+        trip = Trip("t1", "Mazury", "PLN", day)
+        a = trip.join("Ania")
+        b = trip.join("Bartek")
+        c = trip.join("Celina")
+    }
+
+    private fun everyonePays(id: String, payer: Participant, cents: Long): Expense =
+        Expense(id, "Wydatek $id", cents, payer.id, day).apply {
+            splitEqually(listOf(a.id, b.id, c.id))
+        }
+
+    @Test
+    fun fr09_a_placi_90zl_za_troje() {
+        trip.addExpense(everyonePays("e1", a, 9000))
+        val balances = planner.calculateBalances(trip)
+        assertEquals(6000L, balances[a.id])
+        assertEquals(-3000L, balances[b.id])
+        assertEquals(-3000L, balances[c.id])
+    }
+
+    @Test
+    fun suma_sald_zawsze_zero() {
+        trip.addExpense(everyonePays("e1", a, 10000))
+        trip.addExpense(everyonePays("e2", b, 3337))
+        assertEquals(0L, planner.calculateBalances(trip).values.sum())
+    }
+
+    @Test
+    fun fr11_splata_b_dla_a_zmienia_salda() {
+        trip.addExpense(everyonePays("e1", a, 9000))
+        trip.addPayment(Payment("p1", b.id, a.id, 3000, day))
+        val balances = planner.calculateBalances(trip)
+        assertEquals(3000L, balances[a.id])
+        assertEquals(0L, balances[b.id])
+        assertEquals(-3000L, balances[c.id])
+    }
+
+    @Test
+    fun usuniety_wydatek_jest_pomijany() {
+        val e = everyonePays("e1", a, 9000)
+        trip.addExpense(e)
+        e.markDeleted()
+        assertEquals(0L, planner.calculateBalances(trip)[a.id])
+    }
+
+    @Test
+    fun uczestnik_bez_wydatkow_ma_saldo_zero() {
+        assertEquals(mapOf(a.id to 0L, b.id to 0L, c.id to 0L), planner.calculateBalances(trip))
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun wydatek_bez_podzialu_po_edycji_rzuca_wyjatek() {
+        val e = everyonePays("e1", a, 9000)
+        trip.addExpense(e)
+        e.edit("Kolacja", 5000)
+        planner.calculateBalances(trip)
+    }
+}

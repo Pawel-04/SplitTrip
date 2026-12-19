@@ -26,4 +26,33 @@ class SettlementPlanner {
         }
         return balances
     }
+
+    /** Plan przelewów zerujący wszystkie salda; najwyżej n − 1 przelewów. */
+    fun planTransfers(balances: Map<String, Long>): List<Transfer> {
+        check(balances.values.sum() == 0L) { "Suma sald różni się od zera: dane są niespójne" }
+
+        val debtors = sortedByAmount(balances.filter { it.value < 0 }.map { Open(it.key, -it.value) })
+        val creditors = sortedByAmount(balances.filter { it.value > 0 }.map { Open(it.key, it.value) })
+
+        val transfers = mutableListOf<Transfer>()
+        var i = 0
+        var j = 0
+        while (i < debtors.size && j < creditors.size) {
+            val debtor = debtors[i]
+            val creditor = creditors[j]
+            val amount = minOf(debtor.cents, creditor.cents)
+            transfers.add(Transfer(debtor.id, creditor.id, amount))
+            debtor.cents -= amount
+            creditor.cents -= amount
+            if (debtor.cents == 0L) i++
+            if (creditor.cents == 0L) j++
+        }
+        return transfers
+    }
+
+    /** Osoba z jeszcze nierozliczoną kwotą (zawsze dodatnią). */
+    private class Open(val id: String, var cents: Long)
+
+    private fun sortedByAmount(list: List<Open>): List<Open> =
+        list.sortedWith(compareByDescending<Open> { it.cents }.thenBy { it.id })
 }

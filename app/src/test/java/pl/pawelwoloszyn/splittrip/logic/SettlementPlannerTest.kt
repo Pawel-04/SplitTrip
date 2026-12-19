@@ -8,6 +8,7 @@ import pl.pawelwoloszyn.splittrip.domain.Expense
 import pl.pawelwoloszyn.splittrip.domain.Participant
 import pl.pawelwoloszyn.splittrip.domain.Payment
 import pl.pawelwoloszyn.splittrip.domain.Trip
+import org.junit.Assert.assertTrue
 
 class SettlementPlannerTest {
 
@@ -76,5 +77,45 @@ class SettlementPlannerTest {
         trip.addExpense(e)
         e.edit("Kolacja", 5000)
         planner.calculateBalances(trip)
+    }
+
+    @Test
+    fun plan_dla_przykladu_z_fr09() {
+        val plan = planner.planTransfers(mapOf("A" to 6000L, "B" to -3000L, "C" to -3000L))
+        assertEquals(listOf(Transfer("B", "A", 3000), Transfer("C", "A", 3000)), plan)
+    }
+
+    @Test
+    fun plan_dla_pieciu_osob_ma_najwyzej_n_minus_1_przelewow() {
+        val balances = mapOf("A" to 5000L, "B" to 1000L, "C" to -2500L, "D" to -2500L, "E" to -1000L)
+        val plan = planner.planTransfers(balances)
+        assertEquals(
+            listOf(Transfer("C", "A", 2500), Transfer("D", "A", 2500), Transfer("E", "B", 1000)),
+            plan
+        )
+        assertTrue(plan.size <= balances.size - 1)
+    }
+
+    @Test
+    fun wszyscy_rozliczeni_daje_pusty_plan() {
+        assertTrue(planner.planTransfers(mapOf("A" to 0L, "B" to 0L)).isEmpty())
+    }
+
+    @Test(expected = IllegalStateException::class)
+    fun niezerowa_suma_sald_rzuca_wyjatek() {
+        planner.planTransfers(mapOf("A" to 100L, "B" to -99L))
+    }
+
+    @Test
+    fun po_wykonaniu_planu_wszystkie_salda_sa_zerowe() {
+        trip.addExpense(everyonePays("e1", a, 10000))
+        trip.addExpense(everyonePays("e2", b, 3337))
+        val plan = planner.planTransfers(planner.calculateBalances(trip))
+
+        plan.forEachIndexed { index, t ->
+            trip.addPayment(Payment("pay$index", t.payerId, t.recipientId, t.amountCents, day))
+        }
+
+        assertTrue(planner.calculateBalances(trip).values.all { it == 0L })
     }
 }

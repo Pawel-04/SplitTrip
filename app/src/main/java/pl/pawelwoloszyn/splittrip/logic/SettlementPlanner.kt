@@ -1,6 +1,7 @@
 package pl.pawelwoloszyn.splittrip.logic
 
 import pl.pawelwoloszyn.splittrip.domain.Trip
+import pl.pawelwoloszyn.splittrip.domain.formatMoney
 
 class SettlementPlanner {
 
@@ -48,6 +49,21 @@ class SettlementPlanner {
             if (creditor.cents == 0L) j++
         }
         return transfers
+    }
+
+    /** FR-12: tekst podsumowania do wysłania innymi aplikacjami. */
+    fun formatSummary(trip: Trip, transfers: List<Transfer>): String {
+        val names = trip.participants.associate { it.id to it.displayName }
+        return buildString {
+            appendLine("Rozliczenie wyjazdu: ${trip.name}")
+            if (transfers.isEmpty()) {
+                append("Wszyscy są rozliczeni.")
+            } else {
+                append(transfers.joinToString("\n") { t ->
+                    "${names[t.payerId]} → ${names[t.recipientId]}: ${formatMoney(t.amountCents)}"
+                })
+            }
+        }
     }
 
     /** Osoba z jeszcze nierozliczoną kwotą (zawsze dodatnią). */

@@ -118,4 +118,21 @@ class SettlementPlannerTest {
 
         assertTrue(planner.calculateBalances(trip).values.all { it == 0L })
     }
+
+    @Test
+    fun podsumowanie_do_udostepnienia_fr12() {
+        val plan = listOf(Transfer(b.id, a.id, 3000), Transfer(c.id, a.id, 3000))
+        assertEquals(
+            "Rozliczenie wyjazdu: Mazury\nBartek → Ania: 30,00 zł\nCelina → Ania: 30,00 zł",
+            planner.formatSummary(trip, plan)
+        )
+    }
+
+    @Test
+    fun podsumowanie_gdy_wszyscy_rozliczeni() {
+        assertEquals(
+            "Rozliczenie wyjazdu: Mazury\nWszyscy są rozliczeni.",
+            planner.formatSummary(trip, emptyList())
+        )
+    }
 }

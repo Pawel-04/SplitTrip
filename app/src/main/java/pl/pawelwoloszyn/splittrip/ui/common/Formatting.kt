@@ -14,6 +14,9 @@ private val dateFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 
 fun formatDate(date: LocalDate): String = date.format(dateFormat)
 
+/** 12050 -> "120,50", do wpisania w pole formularza. */
+fun moneyText(cents: Long): String = "${cents / 100},${(cents % 100).toString().padStart(2, '0')}"
+
 /** Polska odmiana: 1 osoba, 2 osoby, 5 osób, 12 osób, 22 osoby. */
 private fun plural(count: Int, one: String, few: String, many: String): String {
     val form = when {

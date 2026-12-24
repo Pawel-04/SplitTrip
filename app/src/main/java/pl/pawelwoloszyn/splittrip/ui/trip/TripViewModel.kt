@@ -10,8 +10,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import pl.pawelwoloszyn.splittrip.domain.Trip
 import pl.pawelwoloszyn.splittrip.domain.UserIdentity
+import pl.pawelwoloszyn.splittrip.domain.formatMoney
+import pl.pawelwoloszyn.splittrip.domain.parseMoney
 import pl.pawelwoloszyn.splittrip.logic.SettlementPlanner
 import pl.pawelwoloszyn.splittrip.logic.TripService
+import pl.pawelwoloszyn.splittrip.ui.common.moneyText
 
 data class ExpenseRowUi(
     val id: String,
@@ -41,6 +44,31 @@ data class BalanceRowUi(
     val cents: Long
 )
 
+/** Przelew do wykonania. */
+data class TransferRowUi(
+    val payerId: String,
+    val payerName: String,
+    val recipientId: String,
+    val recipientName: String,
+    val amountCents: Long
+)
+
+/** Zapisana spłata. */
+data class PaymentRowUi(
+    val id: String,
+    val payerName: String,
+    val recipientName: String,
+    val date: LocalDate,
+    val amountCents: Long
+)
+
+/** Okienko „Zapisać spłatę?”. */
+data class PaymentForm(
+    val transfer: TransferRowUi,
+    val amountText: String,
+    val error: String? = null
+)
+
 data class TripUiState(
     val loading: Boolean = true,
     val name: String = "",
@@ -49,7 +77,16 @@ data class TripUiState(
     val totalCents: Long = 0,
     val expenses: List<ExpenseRowUi> = emptyList(),
     val balances: List<BalanceRowUi> = emptyList(),
-    val filter: ExpenseFilter = ExpenseFilter()
+    val transfers: List<TransferRowUi> = emptyList(),
+    val payments: List<PaymentRowUi> = emptyList(),
+    /** Tekst do udostępnienia (FR-12). */
+    val summary: String = "",
+    /** Tylko organizator otwartego wyjazdu (FR-13). */
+    val canClose: Boolean = false,
+    val filter: ExpenseFilter = ExpenseFilter(),
+    val paymentForm: PaymentForm? = null,
+    /** Komunikat na dole ekranu. */
+    val message: String? = null
 ) {
     val visibleExpenses: List<ExpenseRowUi>
         get() = expenses.filter { expense ->
@@ -72,10 +109,14 @@ class TripViewModel(
     val state: StateFlow<TripUiState> = _state.asStateFlow()
 
     fun load() {
-        viewModelScope.launch {
-            val trip = tripService.getTrip(tripId) ?: return@launch
-            // filtr zostaje taki, jaki był przed odświeżeniem
-            _state.update { toState(trip).copy(filter = it.filter) }
+        viewModelScope.launch { refresh() }
+    }
+
+    private suspend fun refresh() {
+        val trip = tripService.getTrip(tripId) ?: return
+        // z bazy odświeżamy dane wyjazdu, a to, co wybrał użytkownik, zostaje
+        _state.update {
+            toState(trip).copy(filter = it.filter, paymentForm = it.paymentForm, message = it.message)
         }
     }
 
@@ -85,10 +126,70 @@ class TripViewModel(
     fun onFilterMode(mode: FilterMode) =
         _state.update { it.copy(filter = it.filter.copy(mode = mode)) }
 
+    // ---------- spłaty (FR-11) ----------
+
+    fun onPayClick(transfer: TransferRowUi) =
+        _state.update { it.copy(paymentForm = PaymentForm(transfer, moneyText(transfer.amountCents))) }
+
+    fun onPaymentAmountChange(value: String) =
+        _state.update { it.copy(paymentForm = it.paymentForm?.copy(amountText = value, error = null)) }
+
+    fun onPaymentCancel() = _state.update { it.copy(paymentForm = null) }
+
+    fun confirmPayment() {
+        val form = _state.value.paymentForm ?: return
+        val currency = _state.value.currency
+        val transfer = form.transfer
+        val amount = parseMoney(form.amountText) ?: 0L
+        val error = when {
+            amount <= 0 -> "Podaj kwotę większą od zera"
+            amount > transfer.amountCents -> "Najwyżej ${formatMoney(transfer.amountCents, currency)}"
+            else -> null
+        }
+        if (error != null) {
+            _state.update { it.copy(paymentForm = form.copy(error = error)) }
+            return
+        }
+
+        // okienko znika od razu, więc drugie kliknięcie nie zapisze spłaty dwa razy
+        _state.update { it.copy(paymentForm = null) }
+        runAction("Zapisano spłatę: ${transfer.payerName} → ${transfer.recipientName} ${formatMoney(amount, currency)}") {
+            tripService.registerPayment(
+                tripId, transfer.payerId, transfer.recipientId, amount, LocalDate.now()
+            )
+        }
+    }
+
+    // ---------- zamknięcie wyjazdu (FR-13) ----------
+
+    fun closeTrip() {
+        val me = identity.participantIn(tripId) ?: return
+        runAction("Wyjazd został zamknięty") { tripService.closeTrip(tripId, me) }
+    }
+
+    fun onMessageShown() = _state.update { it.copy(message = null) }
+
+    /** Wykonuje akcję, odświeża ekran i pokazuje komunikat albo powód błędu. */
+    private fun runAction(success: String, action: suspend () -> Unit) {
+        viewModelScope.launch {
+            val message = try {
+                action()
+                success
+            } catch (e: IllegalStateException) {
+                e.message
+            } catch (e: IllegalArgumentException) {
+                e.message
+            }
+            refresh()
+            _state.update { it.copy(message = message) }
+        }
+    }
+
     private fun toState(trip: Trip): TripUiState {
         val names = trip.participants.associate { it.id to it.displayName }
         val active = trip.expenses.filter { !it.deleted }
         val balances = planner.calculateBalances(trip)
+        val transfers = planner.planTransfers(balances)
         val me = identity.participantIn(trip.id)
         return TripUiState(
             loading = false,
@@ -110,7 +211,27 @@ class TripViewModel(
             },
             balances = trip.participants.map {
                 BalanceRowUi(it.id, it.displayName, it.id == me, balances[it.id] ?: 0L)
-            }
+            },
+            transfers = transfers.map {
+                TransferRowUi(
+                    payerId = it.payerId,
+                    payerName = names[it.payerId].orEmpty(),
+                    recipientId = it.recipientId,
+                    recipientName = names[it.recipientId].orEmpty(),
+                    amountCents = it.amountCents
+                )
+            },
+            payments = trip.payments.map {
+                PaymentRowUi(
+                    id = it.id,
+                    payerName = names[it.payerId].orEmpty(),
+                    recipientName = names[it.recipientId].orEmpty(),
+                    date = it.date,
+                    amountCents = it.amountCents
+                )
+            },
+            summary = planner.formatSummary(trip, transfers),
+            canClose = !trip.isClosed() && trip.participants.any { it.id == me && it.isOrganizer }
         )
     }
 }

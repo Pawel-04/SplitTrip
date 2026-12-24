@@ -17,7 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
@@ -56,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.pawelwoloszyn.splittrip.domain.currencySymbol
 import pl.pawelwoloszyn.splittrip.domain.formatMoney
+import pl.pawelwoloszyn.splittrip.ui.common.ConfirmDialog
 import pl.pawelwoloszyn.splittrip.ui.common.DateField
 import pl.pawelwoloszyn.splittrip.ui.common.InitialAvatar
 
@@ -288,19 +288,4 @@ private fun WeightStepper(person: PersonUi, onChange: (Int) -> Unit) {
             modifier = Modifier.semantics { contentDescription = "Więcej udziałów: ${person.name}" }
         ) { Text("+") }
     }
-}
-
-@Composable
-private fun ConfirmDialog(
-    question: String,
-    confirmLabel: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        text = { Text(question) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Anuluj") } }
-    )
 }

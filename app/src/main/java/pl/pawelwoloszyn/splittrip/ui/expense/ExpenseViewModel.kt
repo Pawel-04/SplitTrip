@@ -14,6 +14,7 @@ import pl.pawelwoloszyn.splittrip.domain.UserIdentity
 import pl.pawelwoloszyn.splittrip.domain.formatMoney
 import pl.pawelwoloszyn.splittrip.domain.parseMoney
 import pl.pawelwoloszyn.splittrip.logic.TripService
+import pl.pawelwoloszyn.splittrip.ui.common.moneyText
 
 enum class SplitMode(val label: String) {
     EQUAL("Równo"),
@@ -226,7 +227,4 @@ class ExpenseViewModel(
             }
         }
     }
-
-    /** 12050 -> "120,50", do wpisania w pole formularza. */
-    private fun moneyText(cents: Long) = "${cents / 100},${(cents % 100).toString().padStart(2, '0')}"
 }

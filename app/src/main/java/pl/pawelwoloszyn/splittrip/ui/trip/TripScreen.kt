@@ -30,6 +30,8 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -42,18 +44,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.pawelwoloszyn.splittrip.domain.formatMoney
 import pl.pawelwoloszyn.splittrip.ui.common.BalanceText
+import pl.pawelwoloszyn.splittrip.ui.common.ConfirmDialog
 import pl.pawelwoloszyn.splittrip.ui.common.InitialAvatar
 import pl.pawelwoloszyn.splittrip.ui.common.expensesLabel
 import pl.pawelwoloszyn.splittrip.ui.common.formatDate
+import pl.pawelwoloszyn.splittrip.ui.common.shareText
 
 private enum class TripTab(val title: String) {
     EXPENSES("Wydatki"),
-    BALANCES("Salda")
+    BALANCES("Salda"),
+    PLAN("Plan rozliczeń")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,6 +73,16 @@ fun TripScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.load() }
     var tab by rememberSaveable { mutableStateOf(TripTab.EXPENSES) }
+    var askClose by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val snackbar = remember { SnackbarHostState() }
+
+    LaunchedEffect(state.message) {
+        state.message?.let { message ->
+            snackbar.showSnackbar(message)
+            viewModel.onMessageShown()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -77,9 +93,10 @@ fun TripScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Wstecz")
                     }
                 },
-                actions = { TripMenu(onInvite) }
+                actions = { TripMenu(onInvite, onCloseTrip = { askClose = true }.takeIf { state.canClose }) }
             )
         },
+        snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             if (tab == TripTab.EXPENSES && !state.loading && !state.closed) {
                 ExtendedFloatingActionButton(
@@ -108,15 +125,42 @@ fun TripScreen(
                     onFilterMode = viewModel::onFilterMode,
                     onExpenseClick = onExpense
                 )
-                else -> BalancesTab(state)
+                tab == TripTab.BALANCES -> BalancesTab(state)
+                else -> PlanTab(
+                    state = state,
+                    onPay = viewModel::onPayClick,
+                    onShare = { shareText(context, state.summary) }
+                )
             }
         }
     }
+
+    state.paymentForm?.let { form ->
+        PaymentDialog(
+            form = form,
+            currency = state.currency,
+            onAmountChange = viewModel::onPaymentAmountChange,
+            onConfirm = viewModel::confirmPayment,
+            onDismiss = viewModel::onPaymentCancel
+        )
+    }
+    if (askClose) {
+        ConfirmDialog(
+            question = "Zamknąć wyjazd? Nie będzie już można dodawać ani zmieniać wydatków. " +
+                "Spłaty nadal będzie można zapisywać.",
+            confirmLabel = "Zamknij wyjazd",
+            onConfirm = {
+                askClose = false
+                viewModel.closeTrip()
+            },
+            onDismiss = { askClose = false }
+        )
+    }
 }
 
-/** Menu z trzema kropkami. „Zamknij wyjazd” dojdzie razem z planem rozliczeń. */
+/** Menu z trzema kropkami. onCloseTrip == null: nie wolno zamknąć, więc nie ma tej pozycji. */
 @Composable
-private fun TripMenu(onInvite: () -> Unit) {
+private fun TripMenu(onInvite: () -> Unit, onCloseTrip: (() -> Unit)?) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
@@ -130,6 +174,15 @@ private fun TripMenu(onInvite: () -> Unit) {
                     onInvite()
                 }
             )
+            if (onCloseTrip != null) {
+                DropdownMenuItem(
+                    text = { Text("Zamknij wyjazd") },
+                    onClick = {
+                        open = false
+                        onCloseTrip()
+                    }
+                )
+            }
         }
     }
 }
@@ -142,7 +195,7 @@ private fun ExpensesTab(
     onExpenseClick: (String) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        TotalCard(state)
+        TotalCard(state, Modifier.padding(16.dp))
         if (state.expenses.isNotEmpty()) {
             FilterChips(state, onFilterPerson, onFilterMode)
         }
@@ -227,8 +280,8 @@ private fun FilterChips(
 }
 
 @Composable
-private fun TotalCard(state: TripUiState) {
-    Card(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+internal fun TotalCard(state: TripUiState, modifier: Modifier = Modifier) {
+    Card(modifier = modifier.fillMaxWidth()) {
         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text("Łącznie", style = MaterialTheme.typography.labelLarge)
@@ -267,6 +320,6 @@ private fun BalancesTab(state: TripUiState) {
 }
 
 @Composable
-private fun CenteredBox(content: @Composable () -> Unit) {
+internal fun CenteredBox(content: @Composable () -> Unit) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
 }

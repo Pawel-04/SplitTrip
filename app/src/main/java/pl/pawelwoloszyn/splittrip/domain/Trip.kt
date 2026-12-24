@@ -51,12 +51,29 @@ class Trip(
 
     fun addExpense(expense: Expense) {
         check(!isClosed()) { "Wyjazd jest zamknięty" }
-        require(expense.shares.isNotEmpty()) { "Wydatek nie ma podziału" }
-        require(hasParticipant(expense.payerId)) { "Płatnik nie należy do wyjazdu" }
-        require(expense.shares.all { hasParticipant(it.participantId) }) {
-            "Udział dla osoby spoza wyjazdu"
-        }
+        require(_expenses.none { it.id == expense.id }) { "Wydatek ${expense.id} już istnieje" }
+        requireValid(expense)
         _expenses.add(expense)
+    }
+
+    /**
+     * FR-06: podmienia wydatek o tym samym id na nową wersję.
+     * Nową wersję buduje się jako osobny obiekt, więc gdy podział jest błędny,
+     * stary wydatek zostaje bez zmian.
+     */
+    fun editExpense(edited: Expense) {
+        check(!isClosed()) { "Wyjazd jest zamknięty" }
+        val index = indexOfActive(edited.id)
+        requireValid(edited)
+        _expenses[index] = edited
+    }
+
+    /** FR-07: wydatek zostaje na liście jako usunięty, żeby inne telefony wiedziały, który usunąć. */
+    fun deleteExpense(expenseId: String): Expense {
+        check(!isClosed()) { "Wyjazd jest zamknięty" }
+        val expense = _expenses[indexOfActive(expenseId)]
+        expense.markDeleted()
+        return expense
     }
 
     /** Spłaty są dozwolone także po zamknięciu (FR-13 blokuje tylko wydatki). */
@@ -75,6 +92,20 @@ class Trip(
 
     private fun hasParticipant(id: String): Boolean = _participants.any { it.id == id }
 
+    /** Pozycja nieusuniętego wydatku o danym id. */
+    private fun indexOfActive(expenseId: String): Int {
+        val index = _expenses.indexOfFirst { it.id == expenseId && !it.deleted }
+        require(index >= 0) { "Nie ma wydatku $expenseId" }
+        return index
+    }
+
+    private fun requireValid(expense: Expense) {
+        require(expense.shares.isNotEmpty()) { "Wydatek nie ma podziału" }
+        require(hasParticipant(expense.payerId)) { "Płatnik nie należy do wyjazdu" }
+        require(expense.shares.all { hasParticipant(it.participantId) }) {
+            "Udział dla osoby spoza wyjazdu"
+        }
+    }
     companion object {
         /** Odtwarza zapisany wyjazd (np. z bazy) bez losowania nowych id i kodu. */
         fun restore(

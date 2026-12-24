@@ -34,6 +34,9 @@ class TripService(
     /** Wszystkie wyjazdy na tym telefonie, od najnowszego. */
     suspend fun getTrips(): List<Trip> = repository.loadAllTrips()
 
+    /** Jeden wyjazd albo null, gdy nie ma go na tym telefonie. */
+    suspend fun getTrip(tripId: String): Trip? = repository.loadTrip(tripId)
+
     /** FR-01: nowy wyjazd; zakładający od razu dołącza jako organizator. */
     suspend fun createTrip(
         name: String,

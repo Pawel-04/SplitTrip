@@ -38,15 +38,15 @@ import pl.pawelwoloszyn.splittrip.ui.theme.SplitTripTheme
 
 /** Łączy ekran z ViewModelem. Sam wygląd jest niżej, w TripsContent. */
 @Composable
-fun TripsScreen(viewModel: TripsViewModel, onNewTrip: () -> Unit) {
+fun TripsScreen(viewModel: TripsViewModel, onNewTrip: () -> Unit, onTripClick: (String) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.load() }
-    TripsContent(state = state, onNewTrip = onNewTrip)
+    TripsContent(state = state, onNewTrip = onNewTrip, onTripClick = onTripClick)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TripsContent(state: TripsUiState, onNewTrip: () -> Unit) {
+fun TripsContent(state: TripsUiState, onNewTrip: () -> Unit, onTripClick: (String) -> Unit) {
     Scaffold(
         topBar = { TopAppBar(title = { Text("Moje wyjazdy") }) },
         floatingActionButton = {
@@ -74,7 +74,9 @@ fun TripsContent(state: TripsUiState, onNewTrip: () -> Unit) {
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(state.trips, key = { it.id }) { trip -> TripCard(trip) }
+                    items(state.trips, key = { it.id }) { trip ->
+                        TripCard(trip, onClick = { onTripClick(trip.id) })
+                    }
                 }
             }
         }
@@ -82,8 +84,8 @@ fun TripsContent(state: TripsUiState, onNewTrip: () -> Unit) {
 }
 
 @Composable
-private fun TripCard(trip: TripCardUi) {
-    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+private fun TripCard(trip: TripCardUi, onClick: () -> Unit) {
+    ElevatedCard(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -117,7 +119,8 @@ private fun TripsPreview() {
                     TripCardUi("3", "Barcelona", day, 1, "PLN", 0, closed = true)
                 )
             ),
-            onNewTrip = {}
+            onNewTrip = {},
+            onTripClick = {}
         )
     }
 }

@@ -15,14 +15,18 @@ private val dateFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 fun formatDate(date: LocalDate): String = date.format(dateFormat)
 
 /** Polska odmiana: 1 osoba, 2 osoby, 5 osób, 12 osób, 22 osoby. */
-fun peopleLabel(count: Int): String {
+private fun plural(count: Int, one: String, few: String, many: String): String {
     val form = when {
-        count == 1 -> "osoba"
-        count % 10 in 2..4 && count % 100 !in 12..14 -> "osoby"
-        else -> "osób"
+        count == 1 -> one
+        count % 10 in 2..4 && count % 100 !in 12..14 -> few
+        else -> many
     }
     return "$count $form"
 }
+
+fun peopleLabel(count: Int): String = plural(count, "osoba", "osoby", "osób")
+
+fun expensesLabel(count: Int): String = plural(count, "wydatek", "wydatki", "wydatków")
 
 /** Saldo: zielone z plusem, gdy ktoś jest mi winien, czerwone, gdy ja jestem winien. */
 @Composable

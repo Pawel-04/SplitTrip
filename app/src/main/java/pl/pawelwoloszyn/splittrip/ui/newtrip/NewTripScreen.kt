@@ -3,8 +3,10 @@ package pl.pawelwoloszyn.splittrip.ui.newtrip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -34,11 +36,11 @@ private val currencies = listOf("PLN", "EUR", "USD", "CZK")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NewTripScreen(viewModel: NewTripViewModel, onClose: () -> Unit) {
+fun NewTripScreen(viewModel: NewTripViewModel, onClose: () -> Unit, onSaved: (String) -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     LaunchedEffect(state.savedTripId) {
-        if (state.savedTripId != null) onClose()
+        state.savedTripId?.let(onSaved)
     }
 
     Scaffold(
@@ -57,6 +59,8 @@ fun NewTripScreen(viewModel: NewTripViewModel, onClose: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)

@@ -15,11 +15,19 @@ fun splitEqually(totalCents: Long, count: Int): List<Long> {
     return List(count) { index -> if (index < remainder) base + 1 else base }
 }
 
-/** Zamienia grosze na tekst, np. 10000 -> "100,00 zł", -39940 -> "-399,40 zł". */
-fun formatMoney(cents: Long): String {
+/** Zamienia grosze na tekst, np. 10000 -> "100,00 zł", a dla EUR "100,00 €". */
+fun formatMoney(cents: Long, currency: String = "PLN"): String {
     val sign = if (cents < 0) "-" else ""
     val absolute = abs(cents)
-    val zloty = absolute / 100
-    val grosze = (absolute % 100).toString().padStart(2, '0')
-    return "$sign$zloty,$grosze zł"
+    val whole = absolute / 100
+    val fraction = (absolute % 100).toString().padStart(2, '0')
+    return "$sign$whole,$fraction ${currencySymbol(currency)}"
+}
+
+fun currencySymbol(currency: String): String = when (currency) {
+    "PLN" -> "zł"
+    "EUR" -> "€"
+    "USD" -> "$"
+    "CZK" -> "Kč"
+    else -> currency
 }

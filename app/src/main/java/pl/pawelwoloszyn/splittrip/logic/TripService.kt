@@ -31,6 +31,9 @@ class TripService(
     private val clock: () -> Long = { System.currentTimeMillis() }
 ) {
 
+    /** Wszystkie wyjazdy na tym telefonie, od najnowszego. */
+    suspend fun getTrips(): List<Trip> = repository.loadAllTrips()
+
     /** FR-01: nowy wyjazd; zakładający od razu dołącza jako organizator. */
     suspend fun createTrip(
         name: String,

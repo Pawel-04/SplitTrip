@@ -60,7 +60,7 @@ class SettlementPlanner {
                 append("Wszyscy są rozliczeni.")
             } else {
                 append(transfers.joinToString("\n") { t ->
-                    "${names[t.payerId]} → ${names[t.recipientId]}: ${formatMoney(t.amountCents)}"
+                    "${names[t.payerId]} → ${names[t.recipientId]}: ${formatMoney(t.amountCents, trip.currency)}"
                 })
             }
         }

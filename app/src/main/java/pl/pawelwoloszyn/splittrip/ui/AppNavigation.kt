@@ -8,6 +8,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import kotlinx.serialization.Serializable
 import pl.pawelwoloszyn.splittrip.AppContainer
+import pl.pawelwoloszyn.splittrip.ui.expense.ExpenseScreen
+import pl.pawelwoloszyn.splittrip.ui.expense.ExpenseViewModel
 import pl.pawelwoloszyn.splittrip.ui.invite.InviteScreen
 import pl.pawelwoloszyn.splittrip.ui.invite.InviteViewModel
 import pl.pawelwoloszyn.splittrip.ui.newtrip.NewTripScreen
@@ -17,7 +19,7 @@ import pl.pawelwoloszyn.splittrip.ui.trip.TripViewModel
 import pl.pawelwoloszyn.splittrip.ui.trips.TripsScreen
 import pl.pawelwoloszyn.splittrip.ui.trips.TripsViewModel
 
-// Adresy ekranów.
+// Adresy ekranów. Kolejne ekrany dopisujemy tutaj.
 @Serializable
 object TripsRoute
 
@@ -30,6 +32,10 @@ data class TripRoute(val tripId: String)
 
 @Serializable
 data class InviteRoute(val tripId: String)
+
+/** Bez expenseId to nowy wydatek, z expenseId edycja. */
+@Serializable
+data class ExpenseRoute(val tripId: String, val expenseId: String? = null)
 
 /** Mapa ekranów: który adres pokazuje który ekran. */
 @Composable
@@ -61,7 +67,21 @@ fun AppNavigation(container: AppContainer) {
                     TripViewModel(tripId, container.tripService, container.planner, container.identity)
                 },
                 onBack = { navController.popBackStack(TripsRoute, inclusive = false) },
-                onInvite = { navController.navigate(InviteRoute(tripId)) { launchSingleTop = true } }
+                onInvite = { navController.navigate(InviteRoute(tripId)) { launchSingleTop = true } },
+                onExpense = { expenseId ->
+                    navController.navigate(ExpenseRoute(tripId, expenseId)) { launchSingleTop = true }
+                }
+            )
+        }
+        composable<ExpenseRoute> { entry ->
+            val route = entry.toRoute<ExpenseRoute>()
+            ExpenseScreen(
+                viewModel = viewModel {
+                    ExpenseViewModel(
+                        route.tripId, route.expenseId, container.tripService, container.identity
+                    )
+                },
+                onClose = { navController.popBackStack<TripRoute>(inclusive = false) }
             )
         }
         composable<InviteRoute> { entry ->

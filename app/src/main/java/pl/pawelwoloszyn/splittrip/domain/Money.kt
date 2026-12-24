@@ -31,3 +31,14 @@ fun currencySymbol(currency: String): String = when (currency) {
     "CZK" -> "Kč"
     else -> currency
 }
+
+private val moneyPattern = Regex("""\d{1,9}([.,]\d{1,2})?""")
+
+/** Zamienia wpisany tekst na grosze: "120" -> 12000, "12,5" -> 1250. Null, gdy to nie jest kwota. */
+fun parseMoney(text: String): Long? {
+    val clean = text.trim()
+    if (!moneyPattern.matches(clean)) return null
+    val parts = clean.split(',', '.')
+    val fraction = parts.getOrElse(1) { "" }.padEnd(2, '0')
+    return parts[0].toLong() * 100 + fraction.toLong()
+}

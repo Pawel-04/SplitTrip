@@ -12,6 +12,8 @@ import pl.pawelwoloszyn.splittrip.ui.expense.ExpenseScreen
 import pl.pawelwoloszyn.splittrip.ui.expense.ExpenseViewModel
 import pl.pawelwoloszyn.splittrip.ui.invite.InviteScreen
 import pl.pawelwoloszyn.splittrip.ui.invite.InviteViewModel
+import pl.pawelwoloszyn.splittrip.ui.join.JoinScreen
+import pl.pawelwoloszyn.splittrip.ui.join.JoinViewModel
 import pl.pawelwoloszyn.splittrip.ui.newtrip.NewTripScreen
 import pl.pawelwoloszyn.splittrip.ui.newtrip.NewTripViewModel
 import pl.pawelwoloszyn.splittrip.ui.trip.TripScreen
@@ -25,6 +27,9 @@ object TripsRoute
 
 @Serializable
 object NewTripRoute
+
+@Serializable
+object JoinRoute
 
 /** Adres z parametrem: który wyjazd pokazać. */
 @Serializable
@@ -49,6 +54,7 @@ fun AppNavigation(container: AppContainer) {
                     TripsViewModel(container.tripService, container.planner, container.identity)
                 },
                 onNewTrip = { navController.navigate(NewTripRoute) { launchSingleTop = true } },
+                onJoin = { navController.navigate(JoinRoute) { launchSingleTop = true } },
                 onTripClick = { id -> navController.navigate(TripRoute(id)) { launchSingleTop = true } }
             )
         }
@@ -58,6 +64,13 @@ fun AppNavigation(container: AppContainer) {
                 onClose = { navController.popBackStack(TripsRoute, inclusive = false) },
                 // popUpTo zdejmuje formularz, więc „wstecz” wraca do listy, a nie do formularza
                 onSaved = { id -> navController.navigate(InviteRoute(id)) { popUpTo(TripsRoute) } }
+            )
+        }
+        composable<JoinRoute> {
+            JoinScreen(
+                viewModel = viewModel { JoinViewModel(container.tripService, container.identity) },
+                onClose = { navController.popBackStack(TripsRoute, inclusive = false) },
+                onJoined = { id -> navController.navigate(TripRoute(id)) { popUpTo(TripsRoute) } }
             )
         }
         composable<TripRoute> { entry ->

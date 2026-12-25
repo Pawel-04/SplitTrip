@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import pl.pawelwoloszyn.splittrip.domain.Participant
 import pl.pawelwoloszyn.splittrip.ui.common.InitialAvatar
+import pl.pawelwoloszyn.splittrip.ui.common.QrCode
 import pl.pawelwoloszyn.splittrip.ui.common.shareText
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -149,7 +150,9 @@ private fun CodeCard(code: String, onCopy: () -> Unit, onShare: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Pokaż kod osobom, które mają dołączyć")
+            Text("Pokaż kod lub QR osobom, które mają dołączyć")
+            // przy pierwszym rysowaniu kodu jeszcze nie ma
+            if (code.isNotEmpty()) QrCode(code)
             Text(code, style = MaterialTheme.typography.headlineMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onCopy) { Text("Kopiuj kod") }

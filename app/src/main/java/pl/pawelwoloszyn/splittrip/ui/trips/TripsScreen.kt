@@ -18,6 +18,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -38,15 +40,25 @@ import pl.pawelwoloszyn.splittrip.ui.theme.SplitTripTheme
 
 /** Łączy ekran z ViewModelem. Sam wygląd jest niżej, w TripsContent. */
 @Composable
-fun TripsScreen(viewModel: TripsViewModel, onNewTrip: () -> Unit, onTripClick: (String) -> Unit) {
+fun TripsScreen(
+    viewModel: TripsViewModel,
+    onNewTrip: () -> Unit,
+    onJoin: () -> Unit,
+    onTripClick: (String) -> Unit
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.load() }
-    TripsContent(state = state, onNewTrip = onNewTrip, onTripClick = onTripClick)
+    TripsContent(state = state, onNewTrip = onNewTrip, onJoin = onJoin, onTripClick = onTripClick)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TripsContent(state: TripsUiState, onNewTrip: () -> Unit, onTripClick: (String) -> Unit) {
+fun TripsContent(
+    state: TripsUiState,
+    onNewTrip: () -> Unit,
+    onJoin: () -> Unit,
+    onTripClick: (String) -> Unit
+) {
     Scaffold(
         topBar = { TopAppBar(title = { Text("Moje wyjazdy") }) },
         floatingActionButton = {
@@ -63,11 +75,18 @@ fun TripsContent(state: TripsUiState, onNewTrip: () -> Unit, onTripClick: (Strin
         ) {
             when {
                 state.loading -> CircularProgressIndicator()
-                state.trips.isEmpty() -> Text(
-                    text = "Nie masz jeszcze żadnego wyjazdu.\nZałóż pierwszy przyciskiem poniżej.",
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                state.trips.isEmpty() -> Column(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(24.dp)
+                ) {
+                    Text(
+                        text = "Nie masz jeszcze żadnego wyjazdu.\nZałóż pierwszy przyciskiem poniżej.",
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    JoinCard(onJoin)
+                }
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     // dolny margines, żeby przycisk nie zasłaniał ostatniej karty
@@ -77,8 +96,23 @@ fun TripsContent(state: TripsUiState, onNewTrip: () -> Unit, onTripClick: (Strin
                     items(state.trips, key = { it.id }) { trip ->
                         TripCard(trip, onClick = { onTripClick(trip.id) })
                     }
+                    item { JoinCard(onJoin) }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun JoinCard(onJoin: () -> Unit) {
+    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("Masz kod zaproszenia?")
+            OutlinedButton(onClick = onJoin) { Text("Dołącz kodem") }
         }
     }
 }
@@ -120,6 +154,7 @@ private fun TripsPreview() {
                 )
             ),
             onNewTrip = {},
+            onJoin = {},
             onTripClick = {}
         )
     }

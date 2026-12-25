@@ -37,6 +37,16 @@ class TripService(
     /** Jeden wyjazd albo null, gdy nie ma go na tym telefonie. */
     suspend fun getTrip(tripId: String): Trip? = repository.loadTrip(tripId)
 
+    /** Ostatnie wpisy z dzienników wszystkich wyjazdów, od najnowszego. */
+    suspend fun getRecentActivity(limit: Int): List<TripEvent> =
+        repository.loadAllTrips()
+            .flatMap { trip ->
+                // asReversed: przy tym samym czasie nowszy jest wpis dopisany później
+                repository.loadEventsSince(trip.id, null).asReversed().map { TripEvent(trip, it) }
+            }
+            .sortedByDescending { it.event.timestamp }
+            .take(limit)
+
     /** FR-01: nowy wyjazd; zakładający od razu dołącza jako organizator. */
     suspend fun createTrip(
         name: String,

@@ -8,20 +8,36 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import kotlinx.serialization.Serializable
 import pl.pawelwoloszyn.splittrip.AppContainer
+import pl.pawelwoloszyn.splittrip.ui.common.MainBottomBar
+import pl.pawelwoloszyn.splittrip.ui.common.MainTab
 import pl.pawelwoloszyn.splittrip.ui.expense.ExpenseScreen
 import pl.pawelwoloszyn.splittrip.ui.expense.ExpenseViewModel
+import pl.pawelwoloszyn.splittrip.ui.home.HomeScreen
+import pl.pawelwoloszyn.splittrip.ui.home.HomeViewModel
 import pl.pawelwoloszyn.splittrip.ui.invite.InviteScreen
 import pl.pawelwoloszyn.splittrip.ui.invite.InviteViewModel
 import pl.pawelwoloszyn.splittrip.ui.join.JoinScreen
 import pl.pawelwoloszyn.splittrip.ui.join.JoinViewModel
 import pl.pawelwoloszyn.splittrip.ui.newtrip.NewTripScreen
 import pl.pawelwoloszyn.splittrip.ui.newtrip.NewTripViewModel
+import pl.pawelwoloszyn.splittrip.ui.settings.SettingsScreen
+import pl.pawelwoloszyn.splittrip.ui.settlements.SettlementsScreen
+import pl.pawelwoloszyn.splittrip.ui.settlements.SettlementsViewModel
 import pl.pawelwoloszyn.splittrip.ui.trip.TripScreen
 import pl.pawelwoloszyn.splittrip.ui.trip.TripViewModel
 import pl.pawelwoloszyn.splittrip.ui.trips.TripsScreen
 import pl.pawelwoloszyn.splittrip.ui.trips.TripsViewModel
 
-// Adresy ekranów. Kolejne ekrany dopisujemy tutaj.
+// Adresy ekranów. Trzy pierwsze to zakładki dolnej nawigacji.
+@Serializable
+object HomeRoute
+
+@Serializable
+object SettlementsRoute
+
+@Serializable
+object SettingsRoute
+
 @Serializable
 object TripsRoute
 
@@ -47,30 +63,77 @@ data class ExpenseRoute(val tripId: String, val expenseId: String? = null)
 fun AppNavigation(container: AppContainer) {
     val navController = rememberNavController()
 
-    NavHost(navController = navController, startDestination = TripsRoute) {
+    // Bez launchSingleTop szybkie dwa kliknięcia otworzyłyby ekran dwa razy
+    fun open(route: Any) = navController.navigate(route) { launchSingleTop = true }
+
+    /** Zakładki nie układają się w stos: „wstecz” z każdej wraca na Start. */
+    fun openTab(tab: MainTab) {
+        val route: Any = when (tab) {
+            MainTab.TRIPS -> HomeRoute
+            MainTab.SETTLEMENTS -> SettlementsRoute
+            MainTab.SETTINGS -> SettingsRoute
+        }
+        navController.navigate(route) {
+            popUpTo(HomeRoute)
+            launchSingleTop = true
+        }
+    }
+
+    NavHost(navController = navController, startDestination = HomeRoute) {
+        composable<HomeRoute> {
+            HomeScreen(
+                viewModel = viewModel {
+                    HomeViewModel(container.tripService, container.planner, container.identity)
+                },
+                bottomBar = { MainBottomBar(MainTab.TRIPS, ::openTab) },
+                onNewTrip = { open(NewTripRoute) },
+                onJoin = { open(JoinRoute) },
+                onAllTrips = { open(TripsRoute) },
+                onTripClick = { id -> open(TripRoute(id)) }
+            )
+        }
+        composable<SettlementsRoute> {
+            SettlementsScreen(
+                viewModel = viewModel {
+                    SettlementsViewModel(container.tripService, container.planner, container.identity)
+                },
+                bottomBar = { MainBottomBar(MainTab.SETTLEMENTS, ::openTab) },
+                onTripClick = { id -> open(TripRoute(id)) }
+            )
+        }
+        composable<SettingsRoute> {
+            SettingsScreen(
+                identity = container.identity,
+                bottomBar = { MainBottomBar(MainTab.SETTINGS, ::openTab) }
+            )
+        }
         composable<TripsRoute> {
             TripsScreen(
                 viewModel = viewModel {
                     TripsViewModel(container.tripService, container.planner, container.identity)
                 },
-                onNewTrip = { navController.navigate(NewTripRoute) { launchSingleTop = true } },
-                onJoin = { navController.navigate(JoinRoute) { launchSingleTop = true } },
-                onTripClick = { id -> navController.navigate(TripRoute(id)) { launchSingleTop = true } }
+                onBack = { navController.popBackStack<TripsRoute>(inclusive = true) },
+                onJoin = { open(JoinRoute) },
+                onTripClick = { id -> open(TripRoute(id)) }
             )
         }
         composable<NewTripRoute> {
             NewTripScreen(
                 viewModel = viewModel { NewTripViewModel(container.tripService, container.identity) },
-                onClose = { navController.popBackStack(TripsRoute, inclusive = false) },
-                // popUpTo zdejmuje formularz, więc „wstecz” wraca do listy, a nie do formularza
-                onSaved = { id -> navController.navigate(InviteRoute(id)) { popUpTo(TripsRoute) } }
+                onClose = { navController.popBackStack<NewTripRoute>(inclusive = true) },
+                // popUpTo zdejmuje formularz, więc „wstecz” nie wraca do wypełnionych pól
+                onSaved = { id ->
+                    navController.navigate(InviteRoute(id)) { popUpTo<NewTripRoute> { inclusive = true } }
+                }
             )
         }
         composable<JoinRoute> {
             JoinScreen(
                 viewModel = viewModel { JoinViewModel(container.tripService, container.identity) },
-                onClose = { navController.popBackStack(TripsRoute, inclusive = false) },
-                onJoined = { id -> navController.navigate(TripRoute(id)) { popUpTo(TripsRoute) } }
+                onClose = { navController.popBackStack<JoinRoute>(inclusive = true) },
+                onJoined = { id ->
+                    navController.navigate(TripRoute(id)) { popUpTo<JoinRoute> { inclusive = true } }
+                }
             )
         }
         composable<TripRoute> { entry ->
@@ -79,11 +142,9 @@ fun AppNavigation(container: AppContainer) {
                 viewModel = viewModel {
                     TripViewModel(tripId, container.tripService, container.planner, container.identity)
                 },
-                onBack = { navController.popBackStack(TripsRoute, inclusive = false) },
-                onInvite = { navController.navigate(InviteRoute(tripId)) { launchSingleTop = true } },
-                onExpense = { expenseId ->
-                    navController.navigate(ExpenseRoute(tripId, expenseId)) { launchSingleTop = true }
-                }
+                onBack = { navController.popBackStack<TripRoute>(inclusive = true) },
+                onInvite = { open(InviteRoute(tripId)) },
+                onExpense = { expenseId -> open(ExpenseRoute(tripId, expenseId)) }
             )
         }
         composable<ExpenseRoute> { entry ->
@@ -94,15 +155,22 @@ fun AppNavigation(container: AppContainer) {
                         route.tripId, route.expenseId, container.tripService, container.identity
                     )
                 },
-                onClose = { navController.popBackStack<TripRoute>(inclusive = false) }
+                onClose = { navController.popBackStack<ExpenseRoute>(inclusive = true) }
             )
         }
         composable<InviteRoute> { entry ->
             val tripId = entry.toRoute<InviteRoute>().tripId
             InviteScreen(
                 viewModel = viewModel { InviteViewModel(tripId, container.tripService) },
-                onBack = { navController.navigateUp() },
-                onGoToTrip = { navController.navigate(TripRoute(tripId)) { popUpTo(TripsRoute) } }
+                onBack = { navController.popBackStack<InviteRoute>(inclusive = true) },
+                onGoToTrip = {
+                    // z menu wyjazdu wracamy do niego, a po założeniu nowego dopiero go otwieramy
+                    if (!navController.popBackStack<TripRoute>(inclusive = false)) {
+                        navController.navigate(TripRoute(tripId)) {
+                            popUpTo<InviteRoute> { inclusive = true }
+                        }
+                    }
+                }
             )
         }
     }

@@ -2,31 +2,37 @@ package pl.pawelwoloszyn.splittrip.ui.trips
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import pl.pawelwoloszyn.splittrip.domain.Trip
 import pl.pawelwoloszyn.splittrip.domain.UserIdentity
 import pl.pawelwoloszyn.splittrip.logic.SettlementPlanner
 import pl.pawelwoloszyn.splittrip.logic.TripService
 
-/** Dane jednej karty na liście wyjazdów. */
-data class TripCardUi(
-    val id: String,
-    val name: String,
-    val startDate: LocalDate,
-    val peopleCount: Int,
-    val currency: String,
-    val myBalanceCents: Long,
-    val closed: Boolean
-)
+enum class TripsFilter(val label: String) {
+    ACTIVE("Aktywne"),
+    CLOSED("Zamknięte"),
+    ALL("Wszystkie")
+}
 
 data class TripsUiState(
     val loading: Boolean = true,
-    val trips: List<TripCardUi> = emptyList()
-)
+    val trips: List<TripCardUi> = emptyList(),
+    val query: String = "",
+    val filter: TripsFilter = TripsFilter.ACTIVE
+) {
+    val visibleTrips: List<TripCardUi>
+        get() = trips.filter { trip ->
+            val matchesFilter = when (filter) {
+                TripsFilter.ACTIVE -> !trip.closed
+                TripsFilter.CLOSED -> trip.closed
+                TripsFilter.ALL -> true
+            }
+            matchesFilter && trip.name.contains(query.trim(), ignoreCase = true)
+        }
+}
 
 class TripsViewModel(
     private val tripService: TripService,
@@ -40,21 +46,12 @@ class TripsViewModel(
     /** Wołane przy każdym wejściu na ekran, żeby lista była aktualna. */
     fun load() {
         viewModelScope.launch {
-            val cards = tripService.getTrips().map { toCard(it) }
-            _state.value = TripsUiState(loading = false, trips = cards)
+            val cards = tripService.getTrips().map { it.toCard(planner, identity) }
+            _state.update { it.copy(loading = false, trips = cards) }
         }
     }
 
-    private fun toCard(trip: Trip): TripCardUi {
-        val me = identity.participantIn(trip.id)
-        return TripCardUi(
-            id = trip.id,
-            name = trip.name,
-            startDate = trip.startDate,
-            peopleCount = trip.participants.size,
-            currency = trip.currency,
-            myBalanceCents = planner.calculateBalances(trip)[me] ?: 0L,
-            closed = trip.isClosed()
-        )
-    }
+    fun onQueryChange(value: String) = _state.update { it.copy(query = value) }
+
+    fun onFilterChange(value: TripsFilter) = _state.update { it.copy(filter = value) }
 }

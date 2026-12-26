@@ -1,8 +1,10 @@
 package pl.pawelwoloszyn.splittrip.domain
 
 import java.time.LocalDate
+import kotlinx.serialization.Serializable
 
 /** Jeden wpis w dzienniku zmian. Telefony wymieniają się wpisami, a nie całymi wyjazdami. */
+@Serializable
 data class LogEvent(
     val id: String,
     val deviceId: String,

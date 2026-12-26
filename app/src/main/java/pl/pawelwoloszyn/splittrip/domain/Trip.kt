@@ -42,6 +42,12 @@ class Trip(
         return participant
     }
 
+    /** Osoba, która dołączyła na innym telefonie: ma już swoje id, więc nic nie losujemy. */
+    fun addParticipant(participant: Participant) {
+        require(!hasParticipant(participant.id)) { "Uczestnik ${participant.id} już istnieje" }
+        _participants.add(participant)
+    }
+
     /** Kod w stylu SPLIT-4F7K (bez mylących znaków 0/O, 1/I). */
     fun generateInviteCode(): String {
         val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"

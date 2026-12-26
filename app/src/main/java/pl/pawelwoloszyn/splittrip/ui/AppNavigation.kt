@@ -1,8 +1,5 @@
 package pl.pawelwoloszyn.splittrip.ui
 
-import androidx.compose.animation.AnimatedContentTransitionScope
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,9 +9,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
-import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -22,8 +17,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import kotlinx.serialization.Serializable
 import pl.pawelwoloszyn.splittrip.AppContainer
-import pl.pawelwoloszyn.splittrip.ui.common.MainBottomBar
-import pl.pawelwoloszyn.splittrip.ui.common.MainTab
 import pl.pawelwoloszyn.splittrip.ui.expense.ExpenseScreen
 import pl.pawelwoloszyn.splittrip.ui.expense.ExpenseViewModel
 import pl.pawelwoloszyn.splittrip.ui.home.HomeScreen
@@ -44,15 +37,9 @@ import pl.pawelwoloszyn.splittrip.ui.trip.TripViewModel
 import pl.pawelwoloszyn.splittrip.ui.trips.TripsScreen
 import pl.pawelwoloszyn.splittrip.ui.trips.TripsViewModel
 
-// Adresy ekranów. Trzy pierwsze to zakładki dolnej nawigacji.
+// Adresy ekranów. HomeRoute to trzy główne zakładki razem.
 @Serializable
 object HomeRoute
-
-@Serializable
-object SettlementsRoute
-
-@Serializable
-object SettingsRoute
 
 @Serializable
 object TripsRoute
@@ -85,77 +72,48 @@ fun AppNavigation(container: AppContainer) {
     // Bez launchSingleTop szybkie dwa kliknięcia otworzyłyby ekran dwa razy
     fun open(route: Any) = navController.navigate(route) { launchSingleTop = true }
 
-    /** Zakładki nie układają się w stos: „wstecz” z każdej wraca na Start. */
-    fun openTab(tab: MainTab) {
-        val route: Any = when (tab) {
-            MainTab.TRIPS -> HomeRoute
-            MainTab.SETTLEMENTS -> SettlementsRoute
-            MainTab.SETTINGS -> SettingsRoute
-        }
-        navController.navigate(route) {
-            popUpTo(HomeRoute)
-            launchSingleTop = true
-        }
-    }
-
-    // Domyślne przejście prześwituje białym tłem okna, a zakładki mrugają całym ekranem.
-    // Dlatego pod spodem jest tło motywu, zakładki zmieniają się od razu, a reszta szybko się przenika.
+    // Tło motywu pod spodem, bo w czasie przenikania ekranów prześwituje to, co jest pod nimi
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         NavHost(
             navController = navController,
             startDestination = HomeRoute,
-            enterTransition = {
-                if (betweenTabs()) EnterTransition.None else fadeIn(tween(FADE_MILLIS))
-            },
-            exitTransition = {
-                if (betweenTabs()) ExitTransition.None else fadeOut(tween(FADE_MILLIS))
-            }
+            enterTransition = { fadeIn(tween(FADE_MILLIS)) },
+            exitTransition = { fadeOut(tween(FADE_MILLIS)) }
         ) {
-            screens(container, navController, ::open, ::openTab)
+            screens(container, navController, ::open)
         }
     }
 }
 
 private const val FADE_MILLIS = 150
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.betweenTabs(): Boolean =
-    initialState.isTab() && targetState.isTab()
-
-private fun NavBackStackEntry.isTab(): Boolean =
-    destination.hasRoute<HomeRoute>() || destination.hasRoute<SettlementsRoute>() ||
-        destination.hasRoute<SettingsRoute>()
-
 private fun NavGraphBuilder.screens(
     container: AppContainer,
     navController: NavController,
-    open: (Any) -> Unit,
-    openTab: (MainTab) -> Unit
+    open: (Any) -> Unit
 ) {
     composable<HomeRoute> {
-        HomeScreen(
-            viewModel = viewModel {
-                HomeViewModel(container.tripService, container.planner, container.identity)
+        MainScreen(
+            trips = {
+                HomeScreen(
+                    viewModel = viewModel {
+                        HomeViewModel(container.tripService, container.planner, container.identity)
+                    },
+                    onNewTrip = { open(NewTripRoute) },
+                    onJoin = { open(JoinRoute) },
+                    onAllTrips = { open(TripsRoute) },
+                    onTripClick = { id -> open(TripRoute(id)) }
+                )
             },
-            bottomBar = { MainBottomBar(MainTab.TRIPS, openTab) },
-            onNewTrip = { open(NewTripRoute) },
-            onJoin = { open(JoinRoute) },
-            onAllTrips = { open(TripsRoute) },
-            onTripClick = { id -> open(TripRoute(id)) }
-        )
-    }
-    composable<SettlementsRoute> {
-        SettlementsScreen(
-            viewModel = viewModel {
-                SettlementsViewModel(container.tripService, container.planner, container.identity)
+            settlements = {
+                SettlementsScreen(
+                    viewModel = viewModel {
+                        SettlementsViewModel(container.tripService, container.planner, container.identity)
+                    },
+                    onTripClick = { id -> open(TripRoute(id)) }
+                )
             },
-            bottomBar = { MainBottomBar(MainTab.SETTLEMENTS, openTab) },
-            onTripClick = { id -> open(TripRoute(id)) }
-        )
-    }
-    composable<SettingsRoute> {
-        SettingsScreen(
-            identity = container.identity,
-            bottomBar = { MainBottomBar(MainTab.SETTINGS, openTab) }
+            settings = { SettingsScreen(container.identity) }
         )
     }
     composable<TripsRoute> {

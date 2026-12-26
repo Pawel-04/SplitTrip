@@ -43,15 +43,15 @@ private const val PRIVACY =
 /** Ekran jest tak prosty (jedno pole), że nie potrzebuje ViewModelu. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(identity: UserIdentity, bottomBar: @Composable () -> Unit) {
-    var name by rememberSaveable { mutableStateOf(identity.displayName) }
+fun SettingsScreen(identity: UserIdentity) {
+    // displayName jako klucz: nazwa mogła się zmienić przy dołączaniu do wyjazdu
+    var name by rememberSaveable(identity.displayName) { mutableStateOf(identity.displayName) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Ustawienia") }) },
-        snackbarHost = { SnackbarHost(snackbar) },
-        bottomBar = bottomBar
+        snackbarHost = { SnackbarHost(snackbar) }
     ) { innerPadding ->
         Column(
             modifier = Modifier

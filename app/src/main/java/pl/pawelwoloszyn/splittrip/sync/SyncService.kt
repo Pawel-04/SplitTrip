@@ -7,7 +7,7 @@ import pl.pawelwoloszyn.splittrip.data.TripRepository
 import pl.pawelwoloszyn.splittrip.domain.LogEvent
 import pl.pawelwoloszyn.splittrip.logic.TripService
 
-/** Wynik synchronizacji. sealed = lista możliwości jest zamknięta, więc when nie potrzebuje else. */
+/** Wynik synchronizacji. */
 sealed interface SyncResult {
     /** received: wpisy, których wcześniej tu nie było; sent: ile wpisów poszło w drugą stronę. */
     data class Success(val tripId: String, val received: List<LogEvent>, val sent: Int) : SyncResult
@@ -105,7 +105,7 @@ class SyncService(
             withTimeoutOrNull(timeoutMillis) { talk() }
                 ?: SyncResult.Failed("Drugi telefon nie odpowiada")
         } catch (e: CancellationException) {
-            throw e // ktoś zamknął ekran; tego wyjątku nie wolno połykać
+            throw e // przerwanie synchronizacji to nie błąd połączenia
         } catch (_: IOException) {
             SyncResult.Failed("Połączenie zostało przerwane")
         } catch (_: IllegalArgumentException) { // tu wpada też błędny JSON

@@ -38,7 +38,6 @@ import pl.pawelwoloszyn.splittrip.ui.trips.TripCard
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
-    bottomBar: @Composable () -> Unit,
     onNewTrip: () -> Unit,
     onJoin: () -> Unit,
     onAllTrips: () -> Unit,
@@ -58,7 +57,6 @@ fun HomeScreen(
                 }
             )
         },
-        bottomBar = bottomBar,
         floatingActionButton = {
             NewTripButton(onNewTrip, onJoin)
         }

@@ -108,7 +108,7 @@ class NearbyPhoneFinder(private val context: Context) : PhoneFinder {
 
     private suspend fun connect(me: PhoneName, search: Boolean): PhoneLink = coroutineScope {
         val client = Nearby.getConnectionsClient(context)
-        val connected = CompletableDeferred<PhoneLink>() // jak CompletableFuture w Javie
+        val connected = CompletableDeferred<PhoneLink>()
         val lifecycle = connectionCallback(connected)
 
         // Dołączający tylko szuka; nie pokazuje się innym, bo nie ma jeszcze czego im dać.

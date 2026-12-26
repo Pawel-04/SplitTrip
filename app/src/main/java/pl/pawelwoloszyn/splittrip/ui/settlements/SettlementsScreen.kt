@@ -27,15 +27,13 @@ import pl.pawelwoloszyn.splittrip.ui.common.InitialAvatar
 @Composable
 fun SettlementsScreen(
     viewModel: SettlementsViewModel,
-    bottomBar: @Composable () -> Unit,
     onTripClick: (String) -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.load() }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Rozliczenia") }) },
-        bottomBar = bottomBar
+        topBar = { TopAppBar(title = { Text("Rozliczenia") }) }
     ) { innerPadding ->
         if (state.loading) return@Scaffold
         LazyColumn(modifier = Modifier.fillMaxSize().padding(innerPadding)) {

@@ -45,7 +45,7 @@ class FakeTripRepository : TripRepository {
 
     override suspend fun loadEventsSince(tripId: String, afterEventId: String?): List<LogEvent> {
         val log = events[tripId].orEmpty()
-        // indexOfFirst zwraca -1, gdy nie znajdzie, więc wtedy bierzemy cały dziennik
+        // nieznane id: oddajemy cały dziennik
         return log.drop(log.indexOfFirst { it.id == afterEventId } + 1)
     }
 }

@@ -51,6 +51,7 @@ class TripSyncTest {
         sync()
     }
 
+    /** Telefony oddają sobie nawzajem wszystkie wpisy. */
     private suspend fun sync() {
         val fromA = phoneA.log()
         val fromB = phoneB.log()

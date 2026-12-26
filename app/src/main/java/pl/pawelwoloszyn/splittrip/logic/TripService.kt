@@ -21,7 +21,7 @@ import pl.pawelwoloszyn.splittrip.domain.toJoinedPayload
 import pl.pawelwoloszyn.splittrip.domain.toPayload
 
 /**
- * Interfejs IWyjazdy. Każda akcja:
+ * Interfejs IWyjazdy z dokumentacji. Każda akcja:
  * 1) wczytuje wyjazd i zmienia go metodą klasy Trip (ona pilnuje reguł),
  * 2) w jednej transakcji zapisuje zmianę i dopisuje zdarzenie do dziennika.
  * Akcje wykonują się po kolei ([lock]), żeby synchronizacja i zapis z ekranu nie nadpisały się nawzajem.
@@ -34,6 +34,7 @@ class TripService(
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val clock: () -> Long = { System.currentTimeMillis() }
 ) {
+    /** Pilnuje, żeby naraz działała tylko jedna akcja zapisu. */
     private val lock = Mutex()
 
     /** Wszystkie wyjazdy na tym telefonie, od najnowszego. */

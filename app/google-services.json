@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "399101091259",
+    "project_id": "splittrip-8ec2e",
+    "storage_bucket": "splittrip-8ec2e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:399101091259:android:acaa5b9c150f7be383389e",
+        "android_client_info": {
+          "package_name": "pl.pawelwoloszyn.splittrip"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB0yQOhwfQ3V1JnVK4kmMpNL3P2qer-DdE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

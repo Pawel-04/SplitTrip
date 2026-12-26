@@ -15,7 +15,7 @@ class NearbyTransport(
     private val endpointId: String
 ) : SyncTransport {
 
-    /** Nearby oddaje dane przez callback; Channel zamienia to na receive(), które po prostu czeka. */
+    /** Wiadomości, które już przyszły, ale nikt ich jeszcze nie odebrał. */
     private val incoming = Channel<String>(Channel.UNLIMITED)
     private val joiner = PartsJoiner()
 

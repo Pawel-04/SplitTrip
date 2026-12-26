@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -40,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import pl.pawelwoloszyn.splittrip.domain.formatMoney
 import pl.pawelwoloszyn.splittrip.ui.common.BalanceText
 import pl.pawelwoloszyn.splittrip.ui.common.ConfirmDialog
@@ -73,7 +77,9 @@ fun TripScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.load() }
-    var tab by rememberSaveable { mutableStateOf(TripTab.EXPENSES) }
+    val pager = rememberPagerState { TripTab.entries.size }
+    val tab = TripTab.entries[pager.targetPage]
+    val scope = rememberCoroutineScope()
     var askClose by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
@@ -113,25 +119,30 @@ fun TripScreen(
                 TripTab.entries.forEach { item ->
                     Tab(
                         selected = tab == item,
-                        onClick = { tab = item },
+                        onClick = { scope.launch { pager.animateScrollToPage(item.ordinal) } },
                         text = { Text(item.title) }
                     )
                 }
             }
-            when {
-                state.loading -> CenteredBox { CircularProgressIndicator() }
-                tab == TripTab.EXPENSES -> ExpensesTab(
-                    state = state,
-                    onFilterPerson = viewModel::onFilterPerson,
-                    onFilterMode = viewModel::onFilterMode,
-                    onExpenseClick = onExpense
-                )
-                tab == TripTab.BALANCES -> BalancesTab(state)
-                else -> PlanTab(
-                    state = state,
-                    onPay = viewModel::onPayClick,
-                    onShare = { shareText(context, state.summary) }
-                )
+            if (state.loading) {
+                CenteredBox { CircularProgressIndicator() }
+                return@Column
+            }
+            HorizontalPager(state = pager, modifier = Modifier.weight(1f)) { page ->
+                when (TripTab.entries[page]) {
+                    TripTab.EXPENSES -> ExpensesTab(
+                        state = state,
+                        onFilterPerson = viewModel::onFilterPerson,
+                        onFilterMode = viewModel::onFilterMode,
+                        onExpenseClick = onExpense
+                    )
+                    TripTab.BALANCES -> BalancesTab(state)
+                    TripTab.PLAN -> PlanTab(
+                        state = state,
+                        onPay = viewModel::onPayClick,
+                        onShare = { shareText(context, state.summary) }
+                    )
+                }
             }
         }
     }

@@ -23,6 +23,8 @@ import pl.pawelwoloszyn.splittrip.ui.newtrip.NewTripViewModel
 import pl.pawelwoloszyn.splittrip.ui.settings.SettingsScreen
 import pl.pawelwoloszyn.splittrip.ui.settlements.SettlementsScreen
 import pl.pawelwoloszyn.splittrip.ui.settlements.SettlementsViewModel
+import pl.pawelwoloszyn.splittrip.ui.sync.SyncScreen
+import pl.pawelwoloszyn.splittrip.ui.sync.SyncViewModel
 import pl.pawelwoloszyn.splittrip.ui.trip.TripScreen
 import pl.pawelwoloszyn.splittrip.ui.trip.TripViewModel
 import pl.pawelwoloszyn.splittrip.ui.trips.TripsScreen
@@ -53,6 +55,9 @@ data class TripRoute(val tripId: String)
 
 @Serializable
 data class InviteRoute(val tripId: String)
+
+@Serializable
+data class SyncRoute(val tripId: String)
 
 /** Bez expenseId to nowy wydatek, z expenseId edycja. */
 @Serializable
@@ -129,7 +134,12 @@ fun AppNavigation(container: AppContainer) {
         }
         composable<JoinRoute> {
             JoinScreen(
-                viewModel = viewModel { JoinViewModel(container.tripService, container.identity) },
+                viewModel = viewModel {
+                    JoinViewModel(
+                        container.tripService, container.identity, container.syncService,
+                        container.phoneFinder, container.syncTimes
+                    )
+                },
                 onClose = { navController.popBackStack<JoinRoute>(inclusive = true) },
                 onJoined = { id ->
                     navController.navigate(TripRoute(id)) { popUpTo<JoinRoute> { inclusive = true } }
@@ -144,7 +154,20 @@ fun AppNavigation(container: AppContainer) {
                 },
                 onBack = { navController.popBackStack<TripRoute>(inclusive = true) },
                 onInvite = { open(InviteRoute(tripId)) },
+                onSync = { open(SyncRoute(tripId)) },
                 onExpense = { expenseId -> open(ExpenseRoute(tripId, expenseId)) }
+            )
+        }
+        composable<SyncRoute> { entry ->
+            val tripId = entry.toRoute<SyncRoute>().tripId
+            SyncScreen(
+                viewModel = viewModel {
+                    SyncViewModel(
+                        tripId, container.tripService, container.syncService,
+                        container.phoneFinder, container.syncTimes
+                    )
+                },
+                onBack = { navController.popBackStack<SyncRoute>(inclusive = true) }
             )
         }
         composable<ExpenseRoute> { entry ->

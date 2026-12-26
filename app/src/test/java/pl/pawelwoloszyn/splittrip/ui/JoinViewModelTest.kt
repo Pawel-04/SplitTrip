@@ -13,12 +13,20 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import pl.pawelwoloszyn.splittrip.data.FakeTripRepository
 import pl.pawelwoloszyn.splittrip.data.TransactionRunner
+import pl.pawelwoloszyn.splittrip.data.toRows
 import pl.pawelwoloszyn.splittrip.domain.Trip
 import pl.pawelwoloszyn.splittrip.logic.TripService
+import pl.pawelwoloszyn.splittrip.sync.FakePhoneFinder
+import pl.pawelwoloszyn.splittrip.sync.SyncService
+import pl.pawelwoloszyn.splittrip.ui.common.NEARBY_DENIED
 import pl.pawelwoloszyn.splittrip.ui.common.qrMatrix
 import pl.pawelwoloszyn.splittrip.ui.join.JoinViewModel
 
@@ -29,7 +37,10 @@ class JoinViewModelTest {
     private val noTransaction = object : TransactionRunner {
         override suspend fun run(block: suspend () -> Unit) = block()
     }
-    private val service = TripService(FakeTripRepository(), noTransaction, identity.deviceId)
+    private val repo = FakeTripRepository()
+    private val service = TripService(repo, noTransaction, identity.deviceId)
+    private val finder = FakePhoneFinder(host = null)
+    private val times = FakeSyncTimes()
     private lateinit var trip: Trip
     private lateinit var screen: JoinViewModel
 
@@ -38,8 +49,20 @@ class JoinViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         // wyjazd Ani, do którego użytkownik tego telefonu jeszcze nie należy
         trip = service.createTrip("Mazury", "PLN", LocalDate.of(2026, 7, 1), "Ania")
-        screen = JoinViewModel(service, identity)
+        screen = JoinViewModel(service, identity, SyncService(repo, service), finder, times)
     }
+
+    // Drugi telefon: Celina ma wyjazd w Tatry, do którego sama dopisała Darka.
+    private val otherRepo = FakeTripRepository()
+    private val otherService = TripService(otherRepo, noTransaction, "telefon-celiny")
+    private val otherSync = SyncService(otherRepo, otherService)
+    private val tatryId = runBlocking {
+        val tatry = otherService.createTrip("Tatry", "PLN", LocalDate.of(2026, 8, 1), "Celina")
+        otherService.joinTrip(tatry.inviteCode, "Darek")
+        tatry.id
+    }
+
+    private suspend fun tatry() = otherService.getTrip(tatryId)!!
 
     @After
     fun tearDown() {
@@ -68,7 +91,9 @@ class JoinViewModelTest {
         assertEquals("Kod wygląda tak: SPLIT-4F7K", screen.state.value.codeError)
         // 0 i 1 nigdy nie występują w prawdziwych kodach
         join("SPLIT-0011", "Bartek")
-        assertEquals("Nie znaleziono wyjazdu z tym kodem", screen.state.value.codeError)
+        finder.host = otherSync
+        screen.onPermission(true)
+        assertEquals("Telefon w pobliżu nie zna tego kodu", screen.state.value.codeError)
         assertEquals(listOf("Ania"), people())
     }
 
@@ -83,7 +108,60 @@ class JoinViewModelTest {
         assertEquals(listOf("Ania"), people())
     }
 
-    /** Rysujemy kod do tablicy pikseli i czytamy go dekoderem. */
+    @Test
+    fun dolaczenie_z_drugiego_telefonu_pobiera_wyjazd_i_odsyla_mnie_fr03() = runBlocking {
+        finder.host = otherSync
+        join(tatry().inviteCode, "Bartek")
+        assertTrue(screen.state.value.askPermission)
+        screen.onPermission(true)
+
+        val here = service.getTrip(tatryId)!!
+        assertEquals(tatryId, screen.state.value.joinedTripId)
+        assertEquals(listOf("Celina", "Darek", "Bartek"), here.participants.map { it.displayName })
+        assertEquals(here.participants.last().id, identity.participantIn(tatryId))
+        assertEquals(here.toRows(), tatry().toRows()) // organizator też już mnie widzi
+        assertNotNull(times.lastSync(tatryId))
+    }
+
+    @Test
+    fun osoba_dodana_recznie_przez_organizatora_nie_jest_dublowana() = runBlocking {
+        finder.host = otherSync
+        join(tatry().inviteCode, "darek")
+        screen.onPermission(true)
+        assertEquals("Darek", screen.state.value.samePerson?.participant?.displayName)
+
+        screen.onSamePerson(true)
+        assertEquals(2, service.getTrip(tatryId)!!.participants.size)
+        assertEquals(tatry().participants[1].id, identity.participantIn(tatryId))
+        assertEquals(tatryId, screen.state.value.joinedTripId)
+    }
+
+    @Test
+    fun inna_osoba_o_tej_samej_nazwie_musi_wpisac_inna() = runBlocking {
+        finder.host = otherSync
+        join(tatry().inviteCode, "Darek")
+        screen.onPermission(true)
+        screen.onSamePerson(false)
+        assertNull(identity.participantIn(tatryId))
+
+        join(tatry().inviteCode, "Darek K.")
+        assertEquals(tatryId, screen.state.value.joinedTripId)
+        assertEquals(3, service.getTrip(tatryId)!!.participants.size)
+    }
+
+    @Test
+    fun brak_telefonu_i_brak_zgody_daja_komunikat() = runBlocking {
+        join("SPLIT-0011", "Bartek")
+        screen.onPermission(true)
+        assertEquals("Nie znaleziono telefonu", screen.state.value.error)
+        assertFalse(screen.state.value.saving)
+
+        screen.join()
+        screen.onPermission(false)
+        assertEquals(NEARBY_DENIED, screen.state.value.error)
+    }
+
+    /** Rysujemy kod do tablicy pikseli i czytamy go prawdziwym dekoderem. */
     @Test
     fun kod_qr_zawiera_ten_sam_kod_fr02() {
         val matrix = qrMatrix(trip.inviteCode)

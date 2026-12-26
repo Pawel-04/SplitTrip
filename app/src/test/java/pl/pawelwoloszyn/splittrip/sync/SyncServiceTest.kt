@@ -19,25 +19,6 @@ import pl.pawelwoloszyn.splittrip.logic.TripService
 
 /** Rozmowa dwóch telefonów (UC-14) na atrapie połączenia. */
 class SyncServiceTest {
-    private class FakeTransport(
-        private val outgoing: Channel<String>,
-        private val incoming: Channel<String>,
-        private var sendsBeforeBreak: Int = Int.MAX_VALUE
-    ) : SyncTransport {
-        val sent = mutableListOf<SyncMessage>()
-
-        override suspend fun send(message: SyncMessage) {
-            if (sendsBeforeBreak-- <= 0) {
-                outgoing.close(IOException("zerwane"))
-                incoming.close(IOException("zerwane"))
-                throw IOException("zerwane")
-            }
-            sent.add(message)
-            outgoing.send(message.toJson())
-        }
-
-        override suspend fun receive(): SyncMessage = parseSyncMessage(incoming.receive())
-    }
 
     private class Phone(name: String) {
         private var nextId = 0
@@ -79,6 +60,7 @@ class SyncServiceTest {
         val hostSide = FakeTransport(back, there, hostLimit)
         val hostResult = async { host.sync.answer(hostSide) }
         val callerResult = caller.sync.synchronize(code, callerSide)
+        there.close(IOException("rozłączono")) // łączący się skończył i się rozłącza
         Talk(callerResult, hostResult.await(), callerSide.sent, hostSide.sent)
     }
 

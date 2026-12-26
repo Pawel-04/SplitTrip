@@ -68,6 +68,7 @@ fun TripScreen(
     viewModel: TripViewModel,
     onBack: () -> Unit,
     onInvite: () -> Unit,
+    onSync: () -> Unit,
     onExpense: (expenseId: String?) -> Unit
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -93,7 +94,7 @@ fun TripScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Wstecz")
                     }
                 },
-                actions = { TripMenu(onInvite, onCloseTrip = { askClose = true }.takeIf { state.canClose }) }
+                actions = { TripMenu(onSync, onInvite, onCloseTrip = { askClose = true }.takeIf { state.canClose }) }
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -160,13 +161,20 @@ fun TripScreen(
 
 /** Menu z trzema kropkami. onCloseTrip == null: nie wolno zamknąć, więc nie ma tej pozycji. */
 @Composable
-private fun TripMenu(onInvite: () -> Unit, onCloseTrip: (() -> Unit)?) {
+private fun TripMenu(onSync: () -> Unit, onInvite: () -> Unit, onCloseTrip: (() -> Unit)?) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) {
             Icon(Icons.Default.MoreVert, contentDescription = "Więcej opcji")
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("Synchronizuj") },
+                onClick = {
+                    open = false
+                    onSync()
+                }
+            )
             DropdownMenuItem(
                 text = { Text("Zaproś uczestników") },
                 onClick = {

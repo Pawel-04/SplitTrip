@@ -12,7 +12,7 @@ sealed interface SyncResult {
     /** received: wpisy, których wcześniej tu nie było; sent: ile wpisów poszło w drugą stronę. */
     data class Success(val tripId: String, val received: List<LogEvent>, val sent: Int) : SyncResult
 
-    /** Drugi telefon nie ma wstepu z tym kodem. */
+    /** Drugi telefon nie ma wyjazdu z tym kodem. */
     data object Refused : SyncResult
 
     /** Zerwane połączenie, brak odpowiedzi albo błędne dane. */
@@ -20,7 +20,7 @@ sealed interface SyncResult {
 }
 
 /**
- * Interfejs ISynchronizacja (FR-15, UC-14). Przebieg rozmowy:
+ * Interfejs ISynchronizacja z dokumentacji (FR-15, UC-14). Przebieg rozmowy:
  *
  *     łączący się                  przyjmujący
  *     Hello(kod, moje id)    ->
@@ -28,6 +28,7 @@ sealed interface SyncResult {
  *     Events(brakujące Ci)   ->
  *                            <-    Done
  *
+ * Łączący się może potem zacząć od nowa (Hello), np. żeby odesłać siebie jako nową osobę.
  * Przerwaną rozmowę wystarczy powtórzyć: idą tylko brakujące wpisy, więc nic się nie zdubluje.
  */
 class SyncService(
@@ -63,8 +64,19 @@ class SyncService(
         SyncResult.Success(offer.tripId, received, missingThere.size)
     }
 
-    /** Strona, która czeka na połączenie i odpowiada. */
-    suspend fun answer(transport: SyncTransport): SyncResult = guarded {
+    /** Strona, która czeka na połączenie i odpowiada, aż drugi telefon się rozłączy. */
+    suspend fun answer(transport: SyncTransport): SyncResult {
+        var total = answerOnce(transport)
+        while (total is SyncResult.Success) {
+            val next = answerOnce(transport) as? SyncResult.Success ?: break
+            total = next.copy(received = total.received + next.received, sent = total.sent + next.sent)
+        }
+        // Po odmowie czekamy, aż drugi telefon ją odczyta i sam się rozłączy.
+        if (total == SyncResult.Refused) answerOnce(transport)
+        return total
+    }
+
+    private suspend fun answerOnce(transport: SyncTransport): SyncResult = guarded {
         val hello = when (val first = transport.receive()) {
             is SyncMessage.Hello -> first
             else -> unexpected(first)

@@ -13,14 +13,17 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import pl.pawelwoloszyn.splittrip.ui.common.rememberNearbyPermission
+import pl.pawelwoloszyn.splittrip.ui.sync.Progress
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,6 +45,11 @@ fun JoinScreen(viewModel: JoinViewModel, onClose: () -> Unit, onJoined: (String)
     // Skaner to osobny ekran z biblioteki. Sam prosi o dostęp do aparatu; null = ktoś go zamknął.
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         result.contents?.let(viewModel::onCodeChange)
+    }
+
+    val askPermission = rememberNearbyPermission(viewModel::onPermission)
+    LaunchedEffect(state.askPermission) {
+        if (state.askPermission) askPermission()
     }
 
     LaunchedEffect(state.joinedTripId) {
@@ -109,6 +119,28 @@ fun JoinScreen(viewModel: JoinViewModel, onClose: () -> Unit, onJoined: (String)
                 enabled = !state.saving,
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Dołącz") }
+            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (state.saving) {
+                Progress("Szukam wyjazdu na telefonach w pobliżu…")
+            }
+            Text(
+                "Poproś kogoś z wyjazdu, żeby otworzył u siebie ten wyjazd, wybrał z menu „Synchronizuj” " +
+                    "i kliknął przycisk. Telefony muszą być blisko siebie, z włączonym Bluetooth i Wi-Fi.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
+    }
+
+    state.samePerson?.let { same ->
+        AlertDialog(
+            onDismissRequest = { viewModel.onSamePerson(false) },
+            text = { Text("W tym wyjeździe jest już ${same.participant.displayName}. To Ty?") },
+            confirmButton = {
+                TextButton(onClick = { viewModel.onSamePerson(true) }) { Text("Tak, to ja") }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.onSamePerson(false) }) { Text("Nie") }
+            }
+        )
     }
 }

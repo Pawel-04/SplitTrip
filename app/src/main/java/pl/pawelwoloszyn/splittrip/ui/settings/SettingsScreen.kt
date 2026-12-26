@@ -34,9 +34,11 @@ import kotlinx.coroutines.launch
 import pl.pawelwoloszyn.splittrip.domain.UserIdentity
 
 private const val PRIVACY =
-    "Wyjazdy, osoby i kwoty są zapisane tylko na tym telefonie. Aplikacja nie ma kont, reklam " +
-        "ani modułów śledzących. Dane opuszczają telefon tylko wtedy, gdy udostępnisz kod lub " +
-        "podsumowanie. Aparat służy wyłącznie do skanowania kodu QR."
+    "Wyjazdy, osoby i kwoty są zapisane na tym telefonie. Aplikacja nie ma kont, reklam ani " +
+        "modułów śledzących. Synchronizacja przesyła dane wyjazdu, w zaszyfrowanym połączeniu, " +
+        "tylko do telefonów w pobliżu, które znają kod zaproszenia. Bluetooth, Wi-Fi, a na " +
+        "starszych Androidach także lokalizacja służą wyłącznie do znalezienia tych telefonów. " +
+        "Aparat służy wyłącznie do skanowania kodu QR."
 
 /** Ekran jest tak prosty (jedno pole), że nie potrzebuje ViewModelu. */
 @OptIn(ExperimentalMaterial3Api::class)

@@ -13,4 +13,7 @@ interface PhoneFinder {
      * tripId == null: dopiero dołączam, więc łączę się z dowolnym telefonem ze SplitTrip.
      */
     suspend fun <T> withPhone(tripId: String?, talk: suspend (PhoneLink) -> T): T
+
+    /** Sam nikogo nie szuka, tylko czeka bez limitu czasu, aż ktoś się połączy, np. dołączający. */
+    suspend fun <T> waitForPhone(tripId: String, talk: suspend (PhoneLink) -> T): T
 }

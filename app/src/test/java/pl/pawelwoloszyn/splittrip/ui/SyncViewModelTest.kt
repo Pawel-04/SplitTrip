@@ -96,6 +96,9 @@ class SyncViewModelTest {
         val endless = object : PhoneFinder {
             override suspend fun <T> withPhone(tripId: String?, talk: suspend (PhoneLink) -> T): T =
                 awaitCancellation()
+
+            override suspend fun <T> waitForPhone(tripId: String, talk: suspend (PhoneLink) -> T): T =
+                awaitCancellation()
         }
         val screen = screen(endless)
         screen.onPermission(true)

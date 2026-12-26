@@ -9,6 +9,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import pl.pawelwoloszyn.splittrip.data.FakeTripRepository
@@ -16,6 +18,9 @@ import pl.pawelwoloszyn.splittrip.data.TransactionRunner
 import pl.pawelwoloszyn.splittrip.domain.Trip
 import pl.pawelwoloszyn.splittrip.logic.SettlementPlanner
 import pl.pawelwoloszyn.splittrip.logic.TripService
+import pl.pawelwoloszyn.splittrip.sync.FakePhoneFinder
+import pl.pawelwoloszyn.splittrip.sync.SyncService
+import pl.pawelwoloszyn.splittrip.sync.SyncTransport
 import pl.pawelwoloszyn.splittrip.ui.invite.InviteViewModel
 import pl.pawelwoloszyn.splittrip.ui.trip.TripViewModel
 
@@ -28,7 +33,9 @@ class TripScreensViewModelTest {
     private val noTransaction = object : TransactionRunner {
         override suspend fun run(block: suspend () -> Unit) = block()
     }
-    private val service = TripService(FakeTripRepository(), noTransaction, identity.deviceId)
+    private val repo = FakeTripRepository()
+    private val service = TripService(repo, noTransaction, identity.deviceId)
+    private val finder = FakePhoneFinder(host = null)
     private lateinit var trip: Trip
     private lateinit var invite: InviteViewModel
 
@@ -37,7 +44,7 @@ class TripScreensViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         trip = service.createTrip("Mazury", "PLN", day, "Ania")
         identity.setParticipantIn(trip.id, trip.participants[0].id)
-        invite = InviteViewModel(trip.id, service)
+        invite = InviteViewModel(trip.id, service, SyncService(repo, service), finder, FakeSyncTimes())
         invite.load()
     }
 
@@ -60,6 +67,34 @@ class TripScreensViewModelTest {
         invite.addPerson()
         assertEquals("Taka osoba już jest na liście", invite.state.value.nameError)
         assertEquals(1, invite.state.value.participants.size)
+    }
+
+    /** Telefon osoby, która dołącza kodem: pobiera wyjazd, dopisuje się i odsyła swój wpis. */
+    private fun guest(name: String): suspend (SyncTransport) -> Unit = { transport ->
+        val guestRepo = FakeTripRepository()
+        val guestService = TripService(guestRepo, noTransaction, "telefon-$name")
+        val guestSync = SyncService(guestRepo, guestService)
+        guestSync.synchronize(trip.inviteCode, transport)
+        guestService.joinTrip(trip.inviteCode, name)
+        guestSync.synchronize(trip.inviteCode, transport)
+    }
+
+    @Test
+    fun kolejne_osoby_dolaczaja_gdy_ekran_z_kodem_jest_otwarty() {
+        invite.startWaiting()
+        assertTrue(invite.state.value.waiting)
+
+        finder.guests.trySend(guest("Bartek"))
+        assertEquals("Nowa osoba w wyjeździe: Bartek", invite.state.value.message)
+        finder.guests.trySend(guest("Celina"))
+
+        assertEquals(
+            listOf("Ania", "Bartek", "Celina"),
+            invite.state.value.participants.map { it.displayName }
+        )
+        assertTrue(invite.state.value.waiting)
+        invite.stopWaiting()
+        assertFalse(invite.state.value.waiting)
     }
 
     @Test

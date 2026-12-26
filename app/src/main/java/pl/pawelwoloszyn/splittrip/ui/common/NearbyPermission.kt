@@ -2,11 +2,13 @@ package pl.pawelwoloszyn.splittrip.ui.common
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.core.content.ContextCompat
 import pl.pawelwoloszyn.splittrip.sync.nearbyPermissions
 
 const val NEARBY_DENIED =
@@ -22,6 +24,11 @@ fun rememberNearbyPermission(onResult: (Boolean) -> Unit): () -> Unit {
         ActivityResultContracts.RequestMultiplePermissions()
     ) { answers -> onResult(answers.values.all { it }) }
     return { launcher.launch(nearbyPermissions().toTypedArray()) }
+}
+
+/** Czy wszystkie zgody dla Nearby są już przyznane. */
+fun hasNearbyPermission(context: Context): Boolean = nearbyPermissions().all {
+    ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
 }
 
 /** Otwiera systemową stronę ustawień SplitTrip. */

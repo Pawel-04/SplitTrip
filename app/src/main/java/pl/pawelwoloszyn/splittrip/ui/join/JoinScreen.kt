@@ -124,8 +124,8 @@ fun JoinScreen(viewModel: JoinViewModel, onClose: () -> Unit, onJoined: (String)
                 Progress("Szukam wyjazdu na telefonach w pobliżu…")
             }
             Text(
-                "Poproś kogoś z wyjazdu, żeby otworzył u siebie ten wyjazd, wybrał z menu „Synchronizuj” " +
-                    "i kliknął przycisk. Telefony muszą być blisko siebie, z włączonym Bluetooth i Wi-Fi.",
+                "Druga osoba musi mieć otwarty ekran „Zaproś uczestników” z kodem tego wyjazdu. " +
+                    "Telefony muszą być blisko siebie, z włączonym Bluetooth i Wi-Fi.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

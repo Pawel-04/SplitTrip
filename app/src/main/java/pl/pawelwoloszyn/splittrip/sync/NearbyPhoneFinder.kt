@@ -53,18 +53,34 @@ data class PhoneName(val number: String, val tripTag: String) {
 /** Szuka telefonu przez Nearby Connections (Usługi Google Play). */
 class NearbyPhoneFinder(private val context: Context) : PhoneFinder {
 
-    // Callbacki Nearby przychodzą w głównym wątku, więc cała reszta też w nim działa.
-    override suspend fun <T> withPhone(tripId: String?, talk: suspend (PhoneLink) -> T): T =
+    override suspend fun <T> withPhone(tripId: String?, talk: suspend (PhoneLink) -> T): T = session {
+        val link = withTimeoutOrNull(SEARCH_MILLIS) { connect(PhoneName.forTrip(tripId), search = true) }
+            ?: throw NoPhoneException(
+                if (tripId == null) {
+                    "Nie znaleziono wyjazdu w pobliżu. Na drugim telefonie musi być otwarty ekran " +
+                        "„Zaproś uczestników” tego wyjazdu."
+                } else {
+                    "Nie znaleziono telefonu w pobliżu. Na drugim telefonie też musi być otwarty " +
+                        "ekran synchronizacji tego wyjazdu."
+                }
+            )
+        talk(link)
+    }
+
+    override suspend fun <T> waitForPhone(tripId: String, talk: suspend (PhoneLink) -> T): T = session {
+        talk(connect(PhoneName.forTrip(tripId), search = false))
+    }
+
+    /**
+     * Sprawdza telefon, wykonuje [block] i zawsze sprząta po Nearby.
+     * Callbacki Nearby przychodzą w głównym wątku, więc cała reszta też w nim działa.
+     */
+    private suspend fun <T> session(block: suspend () -> T): T =
         withContext(Dispatchers.Main.immediate) {
             checkPhone()
             val client = Nearby.getConnectionsClient(context)
             try {
-                val link = withTimeoutOrNull(SEARCH_MILLIS) { connect(PhoneName.forTrip(tripId)) }
-                    ?: throw NoPhoneException(
-                        "Nie znaleziono telefonu w pobliżu. Na drugim telefonie też musi być " +
-                            "otwarty ekran synchronizacji tego wyjazdu."
-                    )
-                talk(link)
+                block()
             } catch (e: ApiException) {
                 throw NoPhoneException("Nie udało się uruchomić Nearby (kod ${e.statusCode})")
             } finally {
@@ -90,9 +106,9 @@ class NearbyPhoneFinder(private val context: Context) : PhoneFinder {
         }
     }
 
-    private suspend fun connect(me: PhoneName): PhoneLink = coroutineScope {
+    private suspend fun connect(me: PhoneName, search: Boolean): PhoneLink = coroutineScope {
         val client = Nearby.getConnectionsClient(context)
-        val connected = CompletableDeferred<PhoneLink>()
+        val connected = CompletableDeferred<PhoneLink>() // jak CompletableFuture w Javie
         val lifecycle = connectionCallback(connected)
 
         // Dołączający tylko szuka; nie pokazuje się innym, bo nie ma jeszcze czego im dać.
@@ -100,11 +116,13 @@ class NearbyPhoneFinder(private val context: Context) : PhoneFinder {
             val options = AdvertisingOptions.Builder().setStrategy(STRATEGY).build()
             client.startAdvertising(me.toString(), SERVICE_ID, lifecycle, options).await()
         }
-        client.startDiscovery(
-            SERVICE_ID,
-            discoveryCallback(me, this, connected, lifecycle),
-            DiscoveryOptions.Builder().setStrategy(STRATEGY).build()
-        ).await()
+        if (search) {
+            client.startDiscovery(
+                SERVICE_ID,
+                discoveryCallback(me, this, connected, lifecycle),
+                DiscoveryOptions.Builder().setStrategy(STRATEGY).build()
+            ).await()
+        }
 
         val link = connected.await()
         coroutineContext.cancelChildren() // pozostałe próby połączenia nie są już potrzebne

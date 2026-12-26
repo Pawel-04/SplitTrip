@@ -71,8 +71,7 @@ fun SyncScreen(viewModel: SyncViewModel, onBack: () -> Unit) {
             }
             Text(
                 "Połóż telefony blisko siebie, włącz na obu Bluetooth i Wi-Fi, a potem na obu kliknij " +
-                    "„Synchronizuj”. Internet nie jest potrzebny. Kto dopiero dołącza, wybiera u siebie " +
-                    "„Dołącz kodem”."
+                    "„Synchronizuj”. Internet nie jest potrzebny."
             )
             StepInfo(state.step)
             if (state.running) {

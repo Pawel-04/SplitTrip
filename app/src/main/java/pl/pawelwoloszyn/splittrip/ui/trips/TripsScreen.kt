@@ -36,6 +36,7 @@ import pl.pawelwoloszyn.splittrip.ui.theme.SplitTripTheme
 fun TripsScreen(
     viewModel: TripsViewModel,
     onBack: () -> Unit,
+    onNewTrip: () -> Unit,
     onJoin: () -> Unit,
     onTripClick: (String) -> Unit
 ) {
@@ -46,6 +47,7 @@ fun TripsScreen(
         onQueryChange = viewModel::onQueryChange,
         onFilterChange = viewModel::onFilterChange,
         onBack = onBack,
+        onNewTrip = onNewTrip,
         onJoin = onJoin,
         onTripClick = onTripClick
     )
@@ -58,6 +60,7 @@ fun TripsContent(
     onQueryChange: (String) -> Unit,
     onFilterChange: (TripsFilter) -> Unit,
     onBack: () -> Unit,
+    onNewTrip: () -> Unit,
     onJoin: () -> Unit,
     onTripClick: (String) -> Unit
 ) {
@@ -71,11 +74,13 @@ fun TripsContent(
                     }
                 }
             )
-        }
+        },
+        floatingActionButton = { NewTripButton(onNewTrip, onJoin) }
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(innerPadding),
-            contentPadding = PaddingValues(16.dp),
+            // dolny margines, żeby przycisk nie zasłaniał końca listy
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -131,6 +136,7 @@ private fun TripsPreview() {
             onQueryChange = {},
             onFilterChange = {},
             onBack = {},
+            onNewTrip = {},
             onJoin = {},
             onTripClick = {}
         )

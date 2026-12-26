@@ -1,7 +1,21 @@
 package pl.pawelwoloszyn.splittrip.ui
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavController
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -84,117 +98,154 @@ fun AppNavigation(container: AppContainer) {
         }
     }
 
-    NavHost(navController = navController, startDestination = HomeRoute) {
-        composable<HomeRoute> {
-            HomeScreen(
-                viewModel = viewModel {
-                    HomeViewModel(container.tripService, container.planner, container.identity)
-                },
-                bottomBar = { MainBottomBar(MainTab.TRIPS, ::openTab) },
-                onNewTrip = { open(NewTripRoute) },
-                onJoin = { open(JoinRoute) },
-                onAllTrips = { open(TripsRoute) },
-                onTripClick = { id -> open(TripRoute(id)) }
-            )
+    // Domyślne przejście prześwituje białym tłem okna, a zakładki mrugają całym ekranem.
+    // Dlatego pod spodem jest tło motywu, zakładki zmieniają się od razu, a reszta szybko się przenika.
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        NavHost(
+            navController = navController,
+            startDestination = HomeRoute,
+            enterTransition = {
+                if (betweenTabs()) EnterTransition.None else fadeIn(tween(FADE_MILLIS))
+            },
+            exitTransition = {
+                if (betweenTabs()) ExitTransition.None else fadeOut(tween(FADE_MILLIS))
+            }
+        ) {
+            screens(container, navController, ::open, ::openTab)
         }
-        composable<SettlementsRoute> {
-            SettlementsScreen(
-                viewModel = viewModel {
-                    SettlementsViewModel(container.tripService, container.planner, container.identity)
-                },
-                bottomBar = { MainBottomBar(MainTab.SETTLEMENTS, ::openTab) },
-                onTripClick = { id -> open(TripRoute(id)) }
-            )
-        }
-        composable<SettingsRoute> {
-            SettingsScreen(
-                identity = container.identity,
-                bottomBar = { MainBottomBar(MainTab.SETTINGS, ::openTab) }
-            )
-        }
-        composable<TripsRoute> {
-            TripsScreen(
-                viewModel = viewModel {
-                    TripsViewModel(container.tripService, container.planner, container.identity)
-                },
-                onBack = { navController.popBackStack<TripsRoute>(inclusive = true) },
-                onJoin = { open(JoinRoute) },
-                onTripClick = { id -> open(TripRoute(id)) }
-            )
-        }
-        composable<NewTripRoute> {
-            NewTripScreen(
-                viewModel = viewModel { NewTripViewModel(container.tripService, container.identity) },
-                onClose = { navController.popBackStack<NewTripRoute>(inclusive = true) },
-                // popUpTo zdejmuje formularz, więc „wstecz” nie wraca do wypełnionych pól
-                onSaved = { id ->
-                    navController.navigate(InviteRoute(id)) { popUpTo<NewTripRoute> { inclusive = true } }
-                }
-            )
-        }
-        composable<JoinRoute> {
-            JoinScreen(
-                viewModel = viewModel {
-                    JoinViewModel(
-                        container.tripService, container.identity, container.syncService,
-                        container.phoneFinder, container.syncTimes
-                    )
-                },
-                onClose = { navController.popBackStack<JoinRoute>(inclusive = true) },
-                onJoined = { id ->
-                    navController.navigate(TripRoute(id)) { popUpTo<JoinRoute> { inclusive = true } }
-                }
-            )
-        }
-        composable<TripRoute> { entry ->
-            val tripId = entry.toRoute<TripRoute>().tripId
-            TripScreen(
-                viewModel = viewModel {
-                    TripViewModel(tripId, container.tripService, container.planner, container.identity)
-                },
-                onBack = { navController.popBackStack<TripRoute>(inclusive = true) },
-                onInvite = { open(InviteRoute(tripId)) },
-                onSync = { open(SyncRoute(tripId)) },
-                onExpense = { expenseId -> open(ExpenseRoute(tripId, expenseId)) }
-            )
-        }
-        composable<SyncRoute> { entry ->
-            val tripId = entry.toRoute<SyncRoute>().tripId
-            SyncScreen(
-                viewModel = viewModel {
-                    SyncViewModel(
-                        tripId, container.tripService, container.syncService,
-                        container.phoneFinder, container.syncTimes
-                    )
-                },
-                onBack = { navController.popBackStack<SyncRoute>(inclusive = true) }
-            )
-        }
-        composable<ExpenseRoute> { entry ->
-            val route = entry.toRoute<ExpenseRoute>()
-            ExpenseScreen(
-                viewModel = viewModel {
-                    ExpenseViewModel(
-                        route.tripId, route.expenseId, container.tripService, container.identity
-                    )
-                },
-                onClose = { navController.popBackStack<ExpenseRoute>(inclusive = true) }
-            )
-        }
-        composable<InviteRoute> { entry ->
-            val tripId = entry.toRoute<InviteRoute>().tripId
-            InviteScreen(
-                viewModel = viewModel { InviteViewModel(tripId, container.tripService) },
-                onBack = { navController.popBackStack<InviteRoute>(inclusive = true) },
-                onGoToTrip = {
-                    // z menu wyjazdu wracamy do niego, a po założeniu nowego dopiero go otwieramy
-                    if (!navController.popBackStack<TripRoute>(inclusive = false)) {
-                        navController.navigate(TripRoute(tripId)) {
-                            popUpTo<InviteRoute> { inclusive = true }
-                        }
+    }
+}
+
+private const val FADE_MILLIS = 150
+
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.betweenTabs(): Boolean =
+    initialState.isTab() && targetState.isTab()
+
+private fun NavBackStackEntry.isTab(): Boolean =
+    destination.hasRoute<HomeRoute>() || destination.hasRoute<SettlementsRoute>() ||
+        destination.hasRoute<SettingsRoute>()
+
+private fun NavGraphBuilder.screens(
+    container: AppContainer,
+    navController: NavController,
+    open: (Any) -> Unit,
+    openTab: (MainTab) -> Unit
+) {
+    composable<HomeRoute> {
+        HomeScreen(
+            viewModel = viewModel {
+                HomeViewModel(container.tripService, container.planner, container.identity)
+            },
+            bottomBar = { MainBottomBar(MainTab.TRIPS, openTab) },
+            onNewTrip = { open(NewTripRoute) },
+            onJoin = { open(JoinRoute) },
+            onAllTrips = { open(TripsRoute) },
+            onTripClick = { id -> open(TripRoute(id)) }
+        )
+    }
+    composable<SettlementsRoute> {
+        SettlementsScreen(
+            viewModel = viewModel {
+                SettlementsViewModel(container.tripService, container.planner, container.identity)
+            },
+            bottomBar = { MainBottomBar(MainTab.SETTLEMENTS, openTab) },
+            onTripClick = { id -> open(TripRoute(id)) }
+        )
+    }
+    composable<SettingsRoute> {
+        SettingsScreen(
+            identity = container.identity,
+            bottomBar = { MainBottomBar(MainTab.SETTINGS, openTab) }
+        )
+    }
+    composable<TripsRoute> {
+        TripsScreen(
+            viewModel = viewModel {
+                TripsViewModel(container.tripService, container.planner, container.identity)
+            },
+            onBack = { navController.popBackStack<TripsRoute>(inclusive = true) },
+            onNewTrip = { open(NewTripRoute) },
+            onJoin = { open(JoinRoute) },
+            onTripClick = { id -> open(TripRoute(id)) }
+        )
+    }
+    composable<NewTripRoute> {
+        NewTripScreen(
+            viewModel = viewModel { NewTripViewModel(container.tripService, container.identity) },
+            onClose = { navController.popBackStack<NewTripRoute>(inclusive = true) },
+            // popUpTo zdejmuje formularz, więc „wstecz” nie wraca do wypełnionych pól
+            onSaved = { id ->
+                navController.navigate(InviteRoute(id)) { popUpTo<NewTripRoute> { inclusive = true } }
+            }
+        )
+    }
+    composable<JoinRoute> {
+        JoinScreen(
+            viewModel = viewModel {
+                JoinViewModel(
+                    container.tripService, container.identity, container.syncService,
+                    container.phoneFinder, container.syncTimes
+                )
+            },
+            onClose = { navController.popBackStack<JoinRoute>(inclusive = true) },
+            onJoined = { id ->
+                navController.navigate(TripRoute(id)) { popUpTo<JoinRoute> { inclusive = true } }
+            }
+        )
+    }
+    composable<TripRoute> { entry ->
+        val tripId = entry.toRoute<TripRoute>().tripId
+        TripScreen(
+            viewModel = viewModel {
+                TripViewModel(tripId, container.tripService, container.planner, container.identity)
+            },
+            onBack = { navController.popBackStack<TripRoute>(inclusive = true) },
+            onInvite = { open(InviteRoute(tripId)) },
+            onSync = { open(SyncRoute(tripId)) },
+            onExpense = { expenseId -> open(ExpenseRoute(tripId, expenseId)) }
+        )
+    }
+    composable<SyncRoute> { entry ->
+        val tripId = entry.toRoute<SyncRoute>().tripId
+        SyncScreen(
+            viewModel = viewModel {
+                SyncViewModel(
+                    tripId, container.tripService, container.syncService,
+                    container.phoneFinder, container.syncTimes
+                )
+            },
+            onBack = { navController.popBackStack<SyncRoute>(inclusive = true) }
+        )
+    }
+    composable<ExpenseRoute> { entry ->
+        val route = entry.toRoute<ExpenseRoute>()
+        ExpenseScreen(
+            viewModel = viewModel {
+                ExpenseViewModel(
+                    route.tripId, route.expenseId, container.tripService, container.identity
+                )
+            },
+            onClose = { navController.popBackStack<ExpenseRoute>(inclusive = true) }
+        )
+    }
+    composable<InviteRoute> { entry ->
+        val tripId = entry.toRoute<InviteRoute>().tripId
+        InviteScreen(
+            viewModel = viewModel {
+                InviteViewModel(
+                    tripId, container.tripService, container.syncService,
+                    container.phoneFinder, container.syncTimes
+                )
+            },
+            onBack = { navController.popBackStack<InviteRoute>(inclusive = true) },
+            onGoToTrip = {
+                // z menu wyjazdu wracamy do niego, a po założeniu nowego dopiero go otwieramy
+                if (!navController.popBackStack<TripRoute>(inclusive = false)) {
+                    navController.navigate(TripRoute(tripId)) {
+                        popUpTo<InviteRoute> { inclusive = true }
                     }
                 }
-            )
-        }
+            }
+        )
     }
 }

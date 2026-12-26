@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -42,17 +44,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import pl.pawelwoloszyn.splittrip.domain.Participant
 import pl.pawelwoloszyn.splittrip.ui.common.InitialAvatar
 import pl.pawelwoloszyn.splittrip.ui.common.QrCode
+import pl.pawelwoloszyn.splittrip.ui.common.hasNearbyPermission
+import pl.pawelwoloszyn.splittrip.ui.common.rememberNearbyPermission
 import pl.pawelwoloszyn.splittrip.ui.common.shareText
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,6 +71,19 @@ fun InviteScreen(viewModel: InviteViewModel, onBack: () -> Unit, onGoToTrip: () 
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    val askPermission = rememberNearbyPermission(viewModel::onPermission)
+
+    // Czekamy na dołączających tylko wtedy, gdy ten ekran jest widoczny
+    LifecycleStartEffect(Unit) {
+        if (hasNearbyPermission(context)) viewModel.startWaiting()
+        onStopOrDispose { viewModel.stopWaiting() }
+    }
+    LaunchedEffect(state.message) {
+        state.message?.let { message ->
+            snackbar.showSnackbar(message)
+            viewModel.onMessageShown()
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -117,6 +136,9 @@ fun InviteScreen(viewModel: InviteViewModel, onBack: () -> Unit, onGoToTrip: () 
                     }
                 )
             }
+            if (!state.closed) {
+                item { NearbyInfo(state.waiting, state.nearbyError, onStart = askPermission) }
+            }
             item {
                 Text(
                     text = "Uczestnicy (${state.participants.size})",
@@ -157,6 +179,33 @@ private fun CodeCard(code: String, onCopy: () -> Unit, onShare: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onCopy) { Text("Kopiuj kod") }
                 Button(onClick = onShare) { Text("Udostępnij kod") }
+            }
+        }
+    }
+}
+
+/** Czy ktoś obok może teraz dołączyć kodem. */
+@Composable
+private fun NearbyInfo(waiting: Boolean, error: String?, onStart: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (waiting) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                Text("Osoby obok mogą teraz dołączać. Zostaw ten ekran otwarty.")
+            }
+        } else {
+            Text(
+                text = error ?: "Żeby osoby obok mogły dołączyć kodem, pozwól szukać telefonów w pobliżu.",
+                color = if (error != null) MaterialTheme.colorScheme.error else Color.Unspecified
+            )
+            OutlinedButton(onClick = onStart) {
+                Text(if (error != null) "Spróbuj ponownie" else "Włącz dołączanie w pobliżu")
             }
         }
     }

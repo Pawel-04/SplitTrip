@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Ciemny motyw: ciemne tło okna, żeby start aplikacji nie zaczynał się od białego ekranu -->
+    <style name="Theme.SplitTrip" parent="android:Theme.Material.NoActionBar" />
+</resources>

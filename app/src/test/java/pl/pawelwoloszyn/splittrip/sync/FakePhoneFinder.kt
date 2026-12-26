@@ -4,6 +4,7 @@ import java.io.IOException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /** Udaje telefon w pobliżu, na którym działa [host]. host == null: nikogo nie ma w pobliżu. */
 class FakePhoneFinder(var host: SyncService?) : PhoneFinder {
@@ -18,5 +19,21 @@ class FakePhoneFinder(var host: SyncService?) : PhoneFinder {
         there.close(IOException("rozłączono"))
         otherSide.await()
         result
+    }
+
+    /** Osoby, które „połączą się” z czekającym telefonem. */
+    val guests = Channel<suspend (SyncTransport) -> Unit>(Channel.UNLIMITED)
+
+    override suspend fun <T> waitForPhone(tripId: String, talk: suspend (PhoneLink) -> T): T {
+        val guest = guests.receive()
+        return coroutineScope {
+            val there = Channel<String>(Channel.UNLIMITED)
+            val back = Channel<String>(Channel.UNLIMITED)
+            launch {
+                guest(FakeTransport(there, back))
+                there.close(IOException("rozłączono"))
+            }
+            talk(PhoneLink(FakeTransport(back, there), isCaller = false))
+        }
     }
 }

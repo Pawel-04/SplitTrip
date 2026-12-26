@@ -9,10 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.pawelwoloszyn.splittrip.ui.common.DebtSummaryCard
 import pl.pawelwoloszyn.splittrip.ui.common.InitialAvatar
 import pl.pawelwoloszyn.splittrip.ui.trips.JoinCard
+import pl.pawelwoloszyn.splittrip.ui.trips.NewTripButton
 import pl.pawelwoloszyn.splittrip.ui.trips.TripCard
 
 /** Ekran startowy: podsumowanie, trzy aktywne wyjazdy i ostatnie aktywności. */
@@ -61,11 +60,7 @@ fun HomeScreen(
         },
         bottomBar = bottomBar,
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onNewTrip,
-                icon = { Icon(Icons.Default.Add, contentDescription = "Nowy wyjazd") },
-                text = { Text("Nowy wyjazd") }
-            )
+            NewTripButton(onNewTrip, onJoin)
         }
     ) { innerPadding ->
         if (state.loading) return@Scaffold

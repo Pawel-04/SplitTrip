@@ -1,0 +1,16 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Nazwa wyjazdu to skrót z losowego id, więc trafi tu tylko ktoś z zaproszeniem.
+    // Listy wyjazdów nie da się pobrać, a wpisów nie można zmieniać ani usuwać.
+    match /trips/{room}/events/{event} {
+      allow read: if request.auth != null && room.size() == 64;
+      allow create: if request.auth != null
+        && room.size() == 64
+        && request.resource.data.keys().hasOnly(['data'])
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 50000;
+    }
+  }
+}

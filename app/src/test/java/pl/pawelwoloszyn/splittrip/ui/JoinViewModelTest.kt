@@ -22,8 +22,10 @@ import org.junit.Test
 import pl.pawelwoloszyn.splittrip.data.FakeTripRepository
 import pl.pawelwoloszyn.splittrip.data.TransactionRunner
 import pl.pawelwoloszyn.splittrip.data.toRows
+import pl.pawelwoloszyn.splittrip.domain.Invitation
 import pl.pawelwoloszyn.splittrip.domain.Trip
 import pl.pawelwoloszyn.splittrip.logic.TripService
+import pl.pawelwoloszyn.splittrip.sync.FakeOnlineSync
 import pl.pawelwoloszyn.splittrip.sync.FakePhoneFinder
 import pl.pawelwoloszyn.splittrip.sync.SyncService
 import pl.pawelwoloszyn.splittrip.ui.common.NEARBY_DENIED
@@ -40,6 +42,7 @@ class JoinViewModelTest {
     private val repo = FakeTripRepository()
     private val service = TripService(repo, noTransaction, identity.deviceId)
     private val finder = FakePhoneFinder(host = null)
+    private val online = FakeOnlineSync(isOnline = false)
     private val times = FakeSyncTimes()
     private lateinit var trip: Trip
     private lateinit var screen: JoinViewModel
@@ -49,7 +52,7 @@ class JoinViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         // wyjazd Ani, do którego użytkownik tego telefonu jeszcze nie należy
         trip = service.createTrip("Mazury", "PLN", LocalDate.of(2026, 7, 1), "Ania")
-        screen = JoinViewModel(service, identity, SyncService(repo, service), finder, times)
+        screen = JoinViewModel(service, identity, SyncService(repo, service), finder, online, times)
     }
 
     // Drugi telefon: Celina ma wyjazd w Tatry, do którego sama dopisała Darka.
@@ -161,10 +164,50 @@ class JoinViewModelTest {
         assertEquals(NEARBY_DENIED, screen.state.value.error)
     }
 
+    private suspend fun publishTatry() =
+        otherSync.synchronize(tatry().inviteCode, online.transport(tatryId))
+
+    @Test
+    fun wklejone_zaproszenie_dolacza_przez_internet_fr03() = runBlocking {
+        online.online = true
+        publishTatry()
+        join("Dołącz do wyjazdu „Tatry”. Kod: ${Invitation(tatry().inviteCode, tatryId)}", "Bartek")
+
+        assertEquals(tatryId, screen.state.value.joinedTripId)
+        assertFalse(screen.state.value.askPermission) // Nearby nie było potrzebne
+        publishTatry() // Celina synchronizuje się później i widzi nową osobę
+        assertEquals(listOf("Celina", "Darek", "Bartek"), tatry().participants.map { it.displayName })
+    }
+
+    @Test
+    fun sam_krotki_kod_nie_dziala_przez_internet_nfr05() = runBlocking {
+        online.online = true
+        publishTatry()
+        join(tatry().inviteCode, "Bartek")
+        assertTrue(screen.state.value.askPermission)
+        assertNull(service.getTrip(tatryId))
+    }
+
+    @Test
+    fun gdy_w_internecie_nie_ma_wyjazdu_szukamy_w_poblizu() = runBlocking {
+        online.online = true
+        join(Invitation(tatry().inviteCode, tatryId).toString(), "Bartek")
+        assertTrue(screen.state.value.askPermission)
+
+        screen.onPermission(true) // nikogo obok też nie ma
+        assertTrue(screen.state.value.error!!.startsWith("Tego wyjazdu nie ma jeszcze w internecie"))
+
+        finder.host = otherSync
+        screen.join()
+        screen.onPermission(true)
+        assertEquals(tatryId, screen.state.value.joinedTripId)
+    }
+
     /** Rysujemy kod do tablicy pikseli i czytamy go prawdziwym dekoderem. */
     @Test
     fun kod_qr_zawiera_ten_sam_kod_fr02() {
-        val matrix = qrMatrix(trip.inviteCode)
+        val invitation = Invitation(trip.inviteCode, trip.id)
+        val matrix = qrMatrix(invitation.toString())
         val scale = 8
         val margin = 4
         val side = (matrix.width + 2 * margin) * scale
@@ -175,6 +218,6 @@ class JoinViewModelTest {
             if (inside && matrix.get(x, y)) 0x000000 else 0xFFFFFF
         }
         val image = BinaryBitmap(HybridBinarizer(RGBLuminanceSource(side, side, pixels)))
-        assertEquals(trip.inviteCode, QRCodeReader().decode(image).text)
+        assertEquals(invitation, Invitation.find(QRCodeReader().decode(image).text))
     }
 }

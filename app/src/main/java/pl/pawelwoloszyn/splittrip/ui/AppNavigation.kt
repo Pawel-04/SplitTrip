@@ -142,7 +142,7 @@ private fun NavGraphBuilder.screens(
             viewModel = viewModel {
                 JoinViewModel(
                     container.tripService, container.identity, container.syncService,
-                    container.phoneFinder, container.syncTimes
+                    container.phoneFinder, container.onlineSync, container.syncTimes
                 )
             },
             onClose = { navController.popBackStack<JoinRoute>(inclusive = true) },
@@ -169,7 +169,7 @@ private fun NavGraphBuilder.screens(
             viewModel = viewModel {
                 SyncViewModel(
                     tripId, container.tripService, container.syncService,
-                    container.phoneFinder, container.syncTimes
+                    container.phoneFinder, container.onlineSync, container.syncTimes
                 )
             },
             onBack = { navController.popBackStack<SyncRoute>(inclusive = true) }
@@ -192,7 +192,7 @@ private fun NavGraphBuilder.screens(
             viewModel = viewModel {
                 InviteViewModel(
                     tripId, container.tripService, container.syncService,
-                    container.phoneFinder, container.syncTimes
+                    container.phoneFinder, container.onlineSync, container.syncTimes
                 )
             },
             onBack = { navController.popBackStack<InviteRoute>(inclusive = true) },

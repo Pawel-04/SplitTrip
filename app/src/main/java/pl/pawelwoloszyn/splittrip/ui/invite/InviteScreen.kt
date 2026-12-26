@@ -75,8 +75,12 @@ fun InviteScreen(viewModel: InviteViewModel, onBack: () -> Unit, onGoToTrip: () 
 
     // Czekamy na dołączających tylko wtedy, gdy ten ekran jest widoczny
     LifecycleStartEffect(Unit) {
+        viewModel.startOnline()
         if (hasNearbyPermission(context)) viewModel.startWaiting()
-        onStopOrDispose { viewModel.stopWaiting() }
+        onStopOrDispose {
+            viewModel.stopOnline()
+            viewModel.stopWaiting()
+        }
     }
     LaunchedEffect(state.message) {
         state.message?.let { message ->
@@ -116,10 +120,11 @@ fun InviteScreen(viewModel: InviteViewModel, onBack: () -> Unit, onGoToTrip: () 
             item {
                 CodeCard(
                     code = state.inviteCode,
+                    invitation = state.invitation,
                     onCopy = {
                         scope.launch {
                             clipboard.setClipEntry(
-                                ClipData.newPlainText("Kod wyjazdu", state.inviteCode).toClipEntry()
+                                ClipData.newPlainText("Zaproszenie do wyjazdu", state.invitation).toClipEntry()
                             )
                             snackbar.showSnackbar(
                                 message = "Skopiowano do schowka",
@@ -131,12 +136,14 @@ fun InviteScreen(viewModel: InviteViewModel, onBack: () -> Unit, onGoToTrip: () 
                     onShare = {
                         shareText(
                             context,
-                            "Dołącz do wyjazdu „${state.tripName}” w SplitTrip. Kod: ${state.inviteCode}"
+                            "Dołącz do wyjazdu „${state.tripName}” w SplitTrip. Skopiuj całą tę wiadomość " +
+                                "i wklej ją w aplikacji w polu „Kod zaproszenia”:\n${state.invitation}"
                         )
                     }
                 )
             }
             if (!state.closed) {
+                item { OnlineInfo(state.online) }
                 item { NearbyInfo(state.waiting, state.nearbyError, onStart = askPermission) }
             }
             item {
@@ -165,7 +172,7 @@ fun InviteScreen(viewModel: InviteViewModel, onBack: () -> Unit, onGoToTrip: () 
 }
 
 @Composable
-private fun CodeCard(code: String, onCopy: () -> Unit, onShare: () -> Unit) {
+private fun CodeCard(code: String, invitation: String, onCopy: () -> Unit, onShare: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -174,14 +181,28 @@ private fun CodeCard(code: String, onCopy: () -> Unit, onShare: () -> Unit) {
         ) {
             Text("Pokaż kod lub QR osobom, które mają dołączyć")
             // przy pierwszym rysowaniu kodu jeszcze nie ma
-            if (code.isNotEmpty()) QrCode(code)
+            if (invitation.isNotEmpty()) QrCode(invitation)
             Text(code, style = MaterialTheme.typography.headlineMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onCopy) { Text("Kopiuj kod") }
-                Button(onClick = onShare) { Text("Udostępnij kod") }
+                OutlinedButton(onClick = onCopy) { Text("Kopiuj") }
+                Button(onClick = onShare) { Text("Wyślij zaproszenie") }
             }
         }
     }
+}
+
+/** Czy ktoś może dołączyć przez internet: z kodu QR albo z wysłanego zaproszenia. */
+@Composable
+private fun OnlineInfo(online: OnlineInvite) {
+    Text(
+        text = when (online) {
+            OnlineInvite.SENDING -> "Przygotowuję zaproszenie w internecie…"
+            OnlineInvite.READY -> "Zaproszenie działa przez internet, z dowolnego miejsca."
+            OnlineInvite.NO_INTERNET -> "Nie masz internetu, więc na razie dołączą tylko osoby obok."
+            OnlineInvite.FAILED -> "Nie udało się wysłać wyjazdu do internetu. Za chwilę spróbuję ponownie."
+        },
+        modifier = Modifier.padding(top = 16.dp)
+    )
 }
 
 /** Czy ktoś obok może teraz dołączyć kodem. */

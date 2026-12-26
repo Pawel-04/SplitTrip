@@ -3,6 +3,7 @@ package pl.pawelwoloszyn.splittrip.ui.invite
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -10,19 +11,27 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import pl.pawelwoloszyn.splittrip.domain.EventJson
 import pl.pawelwoloszyn.splittrip.domain.EventType
+import pl.pawelwoloszyn.splittrip.domain.Invitation
 import pl.pawelwoloszyn.splittrip.domain.Participant
 import pl.pawelwoloszyn.splittrip.domain.ParticipantJoinedPayload
 import pl.pawelwoloszyn.splittrip.domain.SyncTimes
 import pl.pawelwoloszyn.splittrip.logic.TripService
 import pl.pawelwoloszyn.splittrip.sync.NoPhoneException
+import pl.pawelwoloszyn.splittrip.sync.OnlineSync
 import pl.pawelwoloszyn.splittrip.sync.PhoneFinder
 import pl.pawelwoloszyn.splittrip.sync.SyncResult
 import pl.pawelwoloszyn.splittrip.sync.SyncService
 import pl.pawelwoloszyn.splittrip.ui.common.NEARBY_DENIED
 
+/** Czy z zaproszenia można skorzystać przez internet. */
+enum class OnlineInvite { SENDING, READY, NO_INTERNET, FAILED }
+
 data class InviteUiState(
     val tripName: String = "",
     val inviteCode: String = "",
+    /** Treść kodu QR: krótki kod i id wyjazdu. */
+    val invitation: String = "",
+    val online: OnlineInvite = OnlineInvite.SENDING,
     val closed: Boolean = false,
     val participants: List<Participant> = emptyList(),
     val newName: String = "",
@@ -40,6 +49,7 @@ class InviteViewModel(
     private val tripService: TripService,
     private val syncService: SyncService,
     private val phoneFinder: PhoneFinder,
+    private val onlineSync: OnlineSync,
     private val syncTimes: SyncTimes
 ) : ViewModel() {
 
@@ -76,6 +86,41 @@ class InviteViewModel(
         }
     }
 
+    // ---------- dołączanie przez internet ----------
+
+    private var onlineJob: Job? = null
+
+    /** Dopóki ekran jest otwarty, wysyła wyjazd do internetu i pobiera osoby, które tam dołączyły. */
+    fun startOnline() {
+        if (onlineJob?.isActive == true) return
+        onlineJob = viewModelScope.launch {
+            while (true) {
+                exchangeOnline()
+                delay(ONLINE_EVERY_MILLIS)
+            }
+        }
+    }
+
+    fun stopOnline() {
+        onlineJob?.cancel()
+    }
+
+    private suspend fun exchangeOnline() {
+        val code = tripService.getTrip(tripId)?.inviteCode ?: return
+        val online = if (!onlineSync.isOnline()) {
+            OnlineInvite.NO_INTERNET
+        } else {
+            when (val result = syncService.synchronize(code, onlineSync.transport(tripId))) {
+                is SyncResult.Success -> {
+                    onGuest(result)
+                    OnlineInvite.READY
+                }
+                else -> OnlineInvite.FAILED
+            }
+        }
+        _state.update { it.copy(online = online) }
+    }
+
     // ---------- dołączanie w pobliżu ----------
 
     private var waitingJob: Job? = null
@@ -87,7 +132,9 @@ class InviteViewModel(
             _state.update { it.copy(waiting = true, nearbyError = null) }
             try {
                 while (true) {
-                    onGuest(phoneFinder.waitForPhone(tripId) { link -> syncService.answer(link.transport) })
+                    // Błąd pokazuje telefon, który dołącza. Tutaj po prostu czekamy dalej.
+                    val result = phoneFinder.waitForPhone(tripId) { link -> syncService.answer(link.transport) }
+                    if (result is SyncResult.Success) onGuest(result)
                 }
             } catch (e: NoPhoneException) {
                 _state.update { it.copy(waiting = false, nearbyError = e.message) }
@@ -106,18 +153,15 @@ class InviteViewModel(
 
     fun onMessageShown() = _state.update { it.copy(message = null) }
 
-    private suspend fun onGuest(result: SyncResult) {
-        // Błąd pokazuje telefon, który dołącza. Tutaj po prostu czekamy dalej.
-        if (result !is SyncResult.Success) return
+    private suspend fun onGuest(result: SyncResult.Success) {
         syncTimes.setLastSync(result.tripId, System.currentTimeMillis())
         refresh()
         val names = result.received
             .filter { it.type == EventType.PARTICIPANT_JOINED }
             .map { EventJson.decodeFromString<ParticipantJoinedPayload>(it.payload).displayName }
-        val message =
-            if (names.isEmpty()) "Zsynchronizowano z telefonem w pobliżu"
-            else "Nowa osoba w wyjeździe: ${names.joinToString()}"
-        _state.update { it.copy(message = message) }
+        if (names.isNotEmpty()) {
+            _state.update { it.copy(message = "Nowa osoba w wyjeździe: ${names.joinToString()}") }
+        }
     }
 
     private suspend fun refresh() {
@@ -126,9 +170,14 @@ class InviteViewModel(
             it.copy(
                 tripName = trip.name,
                 inviteCode = trip.inviteCode,
+                invitation = Invitation(trip.inviteCode, trip.id).toString(),
                 closed = trip.isClosed(),
                 participants = trip.participants
             )
         }
+    }
+
+    private companion object {
+        const val ONLINE_EVERY_MILLIS = 10_000L
     }
 }

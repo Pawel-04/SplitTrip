@@ -19,11 +19,11 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.QRCodeWriter
 
-/** Siatka kodu QR: true = czarne pole. */
+/** Siatka kodu QR: true = czarne pole. Rozmiar 0 znaczy „najmniejszy możliwy”. */
 fun qrMatrix(text: String): BitMatrix =
     QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 0))
 
-/** FR-02: kod QR. */
+/** FR-02: kod QR. Zawsze czarny na białym, także w ciemnym motywie, bo inaczej skanery go nie czytają. */
 @Composable
 fun QrCode(text: String) {
     val matrix = remember(text) { qrMatrix(text) }
@@ -32,7 +32,7 @@ fun QrCode(text: String) {
             .background(Color.White, RoundedCornerShape(12.dp))
             .padding(16.dp)
             .size(168.dp)
-            .semantics { contentDescription = "Kod QR z kodem $text" }
+            .semantics { contentDescription = "Kod QR z zaproszeniem" }
     ) {
         val cell = size.width / matrix.width
         for (y in 0 until matrix.height) {

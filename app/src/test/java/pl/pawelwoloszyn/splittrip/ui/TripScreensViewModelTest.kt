@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -18,10 +19,12 @@ import pl.pawelwoloszyn.splittrip.data.TransactionRunner
 import pl.pawelwoloszyn.splittrip.domain.Trip
 import pl.pawelwoloszyn.splittrip.logic.SettlementPlanner
 import pl.pawelwoloszyn.splittrip.logic.TripService
+import pl.pawelwoloszyn.splittrip.sync.FakeOnlineSync
 import pl.pawelwoloszyn.splittrip.sync.FakePhoneFinder
 import pl.pawelwoloszyn.splittrip.sync.SyncService
 import pl.pawelwoloszyn.splittrip.sync.SyncTransport
 import pl.pawelwoloszyn.splittrip.ui.invite.InviteViewModel
+import pl.pawelwoloszyn.splittrip.ui.invite.OnlineInvite
 import pl.pawelwoloszyn.splittrip.ui.trip.TripViewModel
 
 /** Ekran wyjazdu i ekran zaproszenia. */
@@ -36,6 +39,7 @@ class TripScreensViewModelTest {
     private val repo = FakeTripRepository()
     private val service = TripService(repo, noTransaction, identity.deviceId)
     private val finder = FakePhoneFinder(host = null)
+    private val online = FakeOnlineSync(isOnline = false)
     private lateinit var trip: Trip
     private lateinit var invite: InviteViewModel
 
@@ -44,7 +48,7 @@ class TripScreensViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         trip = service.createTrip("Mazury", "PLN", day, "Ania")
         identity.setParticipantIn(trip.id, trip.participants[0].id)
-        invite = InviteViewModel(trip.id, service, SyncService(repo, service), finder, FakeSyncTimes())
+        invite = InviteViewModel(trip.id, service, SyncService(repo, service), finder, online, FakeSyncTimes())
         invite.load()
     }
 
@@ -95,6 +99,25 @@ class TripScreensViewModelTest {
         assertTrue(invite.state.value.waiting)
         invite.stopWaiting()
         assertFalse(invite.state.value.waiting)
+    }
+
+    @Test
+    fun otwarty_ekran_wysyla_wyjazd_i_pokazuje_osobe_z_internetu() = runBlocking {
+        invite.startOnline()
+        assertEquals(OnlineInvite.NO_INTERNET, invite.state.value.online)
+        invite.stopOnline()
+
+        online.online = true
+        invite.startOnline()
+        assertEquals(OnlineInvite.READY, invite.state.value.online)
+        assertNull(invite.state.value.message)
+        invite.stopOnline()
+
+        guest("Bartek")(online.transport(trip.id))
+        invite.startOnline()
+        assertEquals("Nowa osoba w wyjeździe: Bartek", invite.state.value.message)
+        assertEquals(2, invite.state.value.participants.size)
+        invite.stopOnline()
     }
 
     @Test

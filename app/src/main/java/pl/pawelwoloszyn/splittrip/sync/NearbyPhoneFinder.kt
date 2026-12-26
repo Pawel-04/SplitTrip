@@ -94,7 +94,10 @@ class NearbyPhoneFinder(private val context: Context) : PhoneFinder {
     private fun checkPhone() {
         val google = GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(context)
         if (google != ConnectionResult.SUCCESS) {
-            throw NoPhoneException("Synchronizacja wymaga aktualnych Usług Google Play, a na tym telefonie ich nie ma")
+            throw NoPhoneException(
+                "Szukanie w pobliżu wymaga aktualnych Usług Google Play, a na tym telefonie ich nie ma. " +
+                    "Użyj internetu."
+            )
         }
         val bluetooth = context.getSystemService(BluetoothManager::class.java)?.adapter
         if (bluetooth?.isEnabled != true) {

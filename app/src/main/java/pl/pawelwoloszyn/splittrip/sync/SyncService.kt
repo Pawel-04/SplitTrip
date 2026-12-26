@@ -103,15 +103,15 @@ class SyncService(
     private suspend fun guarded(talk: suspend () -> SyncResult): SyncResult =
         try {
             withTimeoutOrNull(timeoutMillis) { talk() }
-                ?: SyncResult.Failed("Drugi telefon nie odpowiada")
+                ?: SyncResult.Failed("Brak odpowiedzi")
         } catch (e: CancellationException) {
             throw e // przerwanie synchronizacji to nie błąd połączenia
         } catch (_: IOException) {
             SyncResult.Failed("Połączenie zostało przerwane")
         } catch (_: IllegalArgumentException) { // tu wpada też błędny JSON
-            SyncResult.Failed("Drugi telefon przysłał błędne dane")
+            SyncResult.Failed("Otrzymano błędne dane")
         } catch (_: IllegalStateException) {
-            SyncResult.Failed("Drugi telefon przysłał błędne dane")
+            SyncResult.Failed("Otrzymano błędne dane")
         }
 
     private suspend fun findTripId(code: String): String? =

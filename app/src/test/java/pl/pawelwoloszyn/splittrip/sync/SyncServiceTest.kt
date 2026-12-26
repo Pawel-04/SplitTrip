@@ -159,7 +159,7 @@ class SyncServiceTest {
 
         val result = phoneB.sync.synchronize("SPLIT-AAAA", silent)
 
-        assertEquals(SyncResult.Failed("Drugi telefon nie odpowiada"), result)
+        assertEquals(SyncResult.Failed("Brak odpowiedzi"), result)
     }
 
     /** Podstawiony telefon, który na Hello odsyła gotową odpowiedź (tekst). */

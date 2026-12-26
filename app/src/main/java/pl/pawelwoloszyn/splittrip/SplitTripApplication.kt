@@ -11,7 +11,9 @@ import pl.pawelwoloszyn.splittrip.domain.SyncTimes
 import pl.pawelwoloszyn.splittrip.domain.UserIdentity
 import pl.pawelwoloszyn.splittrip.logic.SettlementPlanner
 import pl.pawelwoloszyn.splittrip.logic.TripService
+import pl.pawelwoloszyn.splittrip.sync.FirestoreSync
 import pl.pawelwoloszyn.splittrip.sync.NearbyPhoneFinder
+import pl.pawelwoloszyn.splittrip.sync.OnlineSync
 import pl.pawelwoloszyn.splittrip.sync.PhoneFinder
 import pl.pawelwoloszyn.splittrip.sync.SyncService
 
@@ -23,6 +25,7 @@ class AppContainer(context: Context) {
     val planner = SettlementPlanner()
     val syncTimes: SyncTimes = PrefsSyncTimes(context)
     val phoneFinder: PhoneFinder = NearbyPhoneFinder(context.applicationContext)
+    val onlineSync: OnlineSync = FirestoreSync(context.applicationContext)
 
     private val repository = RoomTripRepository(db)
     val tripService = TripService(

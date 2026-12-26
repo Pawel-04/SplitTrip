@@ -35,8 +35,11 @@ import pl.pawelwoloszyn.splittrip.domain.UserIdentity
 
 private const val PRIVACY =
     "Wyjazdy, osoby i kwoty są zapisane na tym telefonie. Aplikacja nie ma kont, reklam ani " +
-        "modułów śledzących. Synchronizacja przesyła dane wyjazdu, w zaszyfrowanym połączeniu, " +
-        "tylko do telefonów w pobliżu, które znają kod zaproszenia. Bluetooth, Wi-Fi, a na " +
+        "modułów śledzących. Synchronizacja w pobliżu przesyła dane wyjazdu, w zaszyfrowanym " +
+        "połączeniu, tylko do telefonów, które znają kod zaproszenia. Synchronizacja przez internet " +
+        "trzyma wpisy wyjazdu w bazie Google Firebase w zaszyfrowanej postaci: odczyta je tylko " +
+        "ktoś, kto dostał zaproszenie. Firebase nadaje telefonowi losowy, anonimowy identyfikator. " +
+        "Bluetooth, Wi-Fi, a na " +
         "starszych Androidach także lokalizacja służą wyłącznie do znalezienia tych telefonów. " +
         "Aparat służy wyłącznie do skanowania kodu QR."
 

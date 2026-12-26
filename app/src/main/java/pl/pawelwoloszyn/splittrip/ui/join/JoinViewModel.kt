@@ -7,15 +7,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import pl.pawelwoloszyn.splittrip.domain.Invitation
 import pl.pawelwoloszyn.splittrip.domain.Participant
 import pl.pawelwoloszyn.splittrip.domain.SyncTimes
 import pl.pawelwoloszyn.splittrip.domain.Trip
 import pl.pawelwoloszyn.splittrip.domain.UserIdentity
 import pl.pawelwoloszyn.splittrip.logic.TripService
 import pl.pawelwoloszyn.splittrip.sync.NoPhoneException
+import pl.pawelwoloszyn.splittrip.sync.OnlineSync
 import pl.pawelwoloszyn.splittrip.sync.PhoneFinder
 import pl.pawelwoloszyn.splittrip.sync.SyncResult
 import pl.pawelwoloszyn.splittrip.sync.SyncService
+import pl.pawelwoloszyn.splittrip.sync.SyncTransport
 import pl.pawelwoloszyn.splittrip.ui.common.NEARBY_DENIED
 
 /** Organizator dopisał wcześniej osobę o tej samej nazwie. Pytamy, czy to ja. */
@@ -23,12 +26,16 @@ data class SamePerson(val tripId: String, val participant: Participant)
 
 data class JoinUiState(
     val code: String = "",
+    /** Pełne zaproszenie z kodu QR albo z wiadomości; bez niego dołączymy tylko w pobliżu. */
+    val invitation: Invitation? = null,
     val name: String = "",
     val codeError: String? = null,
     val nameError: String? = null,
     /** Błąd szukania telefonu, niezwiązany z żadnym polem. */
     val error: String? = null,
     val saving: Boolean = false,
+    /** true: trwa pobieranie przez internet, a nie szukanie w pobliżu. */
+    val online: Boolean = false,
     /** true: ekran ma zapytać o zgody dla Nearby. */
     val askPermission: Boolean = false,
     val samePerson: SamePerson? = null,
@@ -41,15 +48,25 @@ class JoinViewModel(
     private val identity: UserIdentity,
     private val syncService: SyncService,
     private val phoneFinder: PhoneFinder,
+    private val onlineSync: OnlineSync,
     private val syncTimes: SyncTimes
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(JoinUiState(name = identity.displayName))
     val state: StateFlow<JoinUiState> = _state.asStateFlow()
 
-    /** Wielkie litery od razu, żeby „split-4f7k” też działało. */
-    fun onCodeChange(value: String) =
-        _state.update { it.copy(code = value.uppercase(), codeError = null, error = null) }
+    /** Przyjmuje wpisywany kod, zeskanowany QR albo całą wklejoną wiadomość z zaproszeniem. */
+    fun onCodeChange(value: String) {
+        val invitation = Invitation.find(value)
+        _state.update {
+            it.copy(
+                code = invitation?.code ?: value.uppercase(), // „split-4f7k” też ma działać
+                invitation = invitation,
+                codeError = null,
+                error = null
+            )
+        }
+    }
 
     fun onNameChange(value: String) = _state.update { it.copy(name = value, nameError = null) }
 
@@ -63,16 +80,50 @@ class JoinViewModel(
             return
         }
 
+        onlineError = null
         _state.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
-            val trip = tripService.getTrips().firstOrNull { it.inviteCode == code }
-            if (trip != null) {
-                enter(trip)
-            } else {
-                // Na tym telefonie go nie ma, więc szukamy u kogoś w pobliżu. Najpierw zgody.
-                _state.update { it.copy(askPermission = true) }
+            val trip = tripService.getTrips().firstOrNull {
+                if (form.invitation != null) it.id == form.invitation.tripId else it.inviteCode == code
+            }
+            when {
+                trip != null -> enter(trip)
+                form.invitation != null && onlineSync.isOnline() -> downloadOnline(form.invitation)
+                else -> askForNearby()
             }
         }
+    }
+
+    /** Szukanie w pobliżu zacznie się w onPermission, gdy ekran sprawdzi zgody. */
+    private fun askForNearby() = _state.update { it.copy(askPermission = true) }
+
+    /** Dlaczego nie udało się przez internet; pokazywane, gdy w pobliżu też się nie uda. */
+    private var onlineError: String? = null
+
+    /** Gdy przez internet się nie uda, próbujemy jeszcze w pobliżu. */
+    private suspend fun downloadOnline(invitation: Invitation) {
+        _state.update { it.copy(online = true) }
+        val transport = onlineSync.transport(invitation.tripId)
+        val result = syncService.synchronize(invitation.code, transport)
+        _state.update { it.copy(online = false) }
+        onlineError = when (result) {
+            is SyncResult.Success -> return enterDownloaded(result.tripId, transport)
+            SyncResult.Refused ->
+                "Tego wyjazdu nie ma jeszcze w internecie. Osoba zapraszająca musi mieć internet " +
+                    "i otworzyć ekran „Zaproś uczestników”."
+            is SyncResult.Failed -> "Przez internet się nie udało. ${result.reason}."
+        }
+        askForNearby()
+    }
+
+    private fun withOnlineError(message: String) = listOfNotNull(onlineError, message).joinToString("\n\n")
+
+    /** Dołącza do pobranego wyjazdu i tym samym połączeniem odsyła siebie. */
+    private suspend fun enterDownloaded(tripId: String, transport: SyncTransport) {
+        syncTimes.setLastSync(tripId, System.currentTimeMillis())
+        val trip = checkNotNull(tripService.getTrip(tripId))
+        // Gdyby drugie wysłanie się nie udało, wpis pójdzie przy następnej synchronizacji.
+        if (enter(trip)) syncService.synchronize(trip.inviteCode, transport)
     }
 
     fun onPermission(granted: Boolean) {
@@ -80,31 +131,26 @@ class JoinViewModel(
         if (granted) {
             viewModelScope.launch { download() }
         } else {
-            _state.update { it.copy(saving = false, error = NEARBY_DENIED) }
+            _state.update { it.copy(saving = false, error = withOnlineError(NEARBY_DENIED)) }
         }
     }
 
-    /** Pobiera wyjazd z telefonu w pobliżu, dołącza i tym samym połączeniem odsyła siebie. */
+    /** Pobiera wyjazd z telefonu w pobliżu. */
     private suspend fun download() {
         try {
             phoneFinder.withPhone(tripId = null) { link ->
                 when (val result = syncService.synchronize(code, link.transport)) {
-                    is SyncResult.Success -> {
-                        syncTimes.setLastSync(result.tripId, System.currentTimeMillis())
-                        val trip = checkNotNull(tripService.getTrip(result.tripId))
-                        // Gdyby drugie wysłanie się nie udało, wpis pójdzie przy następnej synchronizacji.
-                        if (enter(trip)) syncService.synchronize(code, link.transport)
-                    }
+                    is SyncResult.Success -> enterDownloaded(result.tripId, link.transport)
                     SyncResult.Refused -> _state.update {
                         it.copy(saving = false, codeError = "Telefon w pobliżu nie zna tego kodu")
                     }
                     is SyncResult.Failed -> _state.update {
-                        it.copy(saving = false, error = "${result.reason}. Spróbuj ponownie")
+                        it.copy(saving = false, error = withOnlineError("${result.reason}. Spróbuj ponownie"))
                     }
                 }
             }
         } catch (e: NoPhoneException) {
-            _state.update { it.copy(saving = false, error = e.message) }
+            _state.update { it.copy(saving = false, error = withOnlineError(e.message)) }
         }
     }
 
@@ -121,7 +167,7 @@ class JoinViewModel(
             trip.isClosed() ->
                 _state.update { it.copy(saving = false, codeError = "Ten wyjazd jest zamknięty") }
             else -> {
-                finish(trip.id, tripService.joinTrip(code, name))
+                finish(trip.id, tripService.joinTrip(trip.inviteCode, name))
                 return true
             }
         }

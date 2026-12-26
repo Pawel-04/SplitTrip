@@ -97,7 +97,13 @@ fun JoinScreen(viewModel: JoinViewModel, onClose: () -> Unit, onJoined: (String)
                 placeholder = { Text("SPLIT-4F7K") },
                 singleLine = true,
                 isError = state.codeError != null,
-                supportingText = state.codeError?.let { message -> { Text(message) } },
+                supportingText = {
+                    Text(
+                        state.codeError
+                            ?: if (state.invitation != null) "Wczytano pełne zaproszenie"
+                            else "Możesz też wkleić całą wiadomość z zaproszeniem"
+                    )
+                },
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.Characters,
                     autoCorrectEnabled = false
@@ -121,11 +127,16 @@ fun JoinScreen(viewModel: JoinViewModel, onClose: () -> Unit, onJoined: (String)
             ) { Text("Dołącz") }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             if (state.saving) {
-                Progress("Szukam wyjazdu na telefonach w pobliżu…")
+                Progress(
+                    if (state.online) "Pobieram wyjazd z internetu…"
+                    else "Szukam wyjazdu na telefonach w pobliżu…"
+                )
             }
             Text(
-                "Druga osoba musi mieć otwarty ekran „Zaproś uczestników” z kodem tego wyjazdu. " +
-                    "Telefony muszą być blisko siebie, z włączonym Bluetooth i Wi-Fi.",
+                "Przez internet dołączysz z dowolnego miejsca, gdy zeskanujesz kod QR albo wkleisz " +
+                    "całą wiadomość z zaproszeniem.\n\n" +
+                    "Bez internetu albo z samym krótkim kodem połóż telefony blisko siebie, z włączonym " +
+                    "Bluetooth i Wi-Fi. Druga osoba musi mieć otwarty ekran „Zaproś uczestników”.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
